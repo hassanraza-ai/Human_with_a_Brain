@@ -42,6 +42,7 @@ function createCircuit() {
   let held = null,
     repeatAt = 0;
   let spikeTime = -Infinity;
+  let response = 0;
   let lastStatus = '';
 
   // A deterministic dendritic tree keeps every neuron recognizable on resize.
@@ -164,13 +165,15 @@ function createCircuit() {
     }
   }
 
-  function advance(dt) {
+  function advance(dt, automatic = true) {
     clock += dt;
+    const target = clock - spikeTime < 0.34 ? 1 : 0;
+    response += (target - response) * (1 - Math.exp(-dt * (target ? 9 : 4)));
     if (held !== null && clock >= repeatAt) {
       spike(held, true);
       repeatAt = clock + 0.26;
     }
-    if (auto.getAttribute('aria-checked') === 'true') {
+    if (automatic && auto.getAttribute('aria-checked') === 'true') {
       phase += (dt * Number(rate.value)) / 30;
       if (phase >= 1) volley();
     }
@@ -267,6 +270,7 @@ function createCircuit() {
   function reset() {
     clock = phase = total = potential = 0;
     spikeTime = lastInput = -Infinity;
+    response = 0;
     held = null;
     packets.length = 0;
     cells.forEach((cell) => (cell.last = -Infinity));
@@ -290,5 +294,20 @@ function createCircuit() {
     const age = clock - spikeTime;
     return Math.exp(-(((age - 0.032) / 0.016) ** 2)) - 0.32 * Math.exp(-(((age - 0.078) / 0.021) ** 2));
   }
-  return { layout, reset, advance, draw, stimulate, fire, traceValue };
+  function startResponse() {
+    reset();
+    if (!packets.length) volley();
+  }
+  return {
+    layout,
+    reset,
+    advance,
+    draw,
+    stimulate,
+    fire,
+    traceValue,
+    startResponse,
+    outputFired: () => total > 0,
+    responseStrength: () => response,
+  };
 }

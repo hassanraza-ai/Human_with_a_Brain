@@ -1,0 +1,38 @@
+Synapse 3D model
+
+The Blender source and web model use the CC0 MakeHuman base mesh, adult targets,
+rig and weights. The upper body was adapted, surfaced, rigged and animated in
+Blender for Synapse.
+https://github.com/makehumancommunity/mpfb2/tree/3dd4b202ab5c2f1ac47e391d89302e0258ca3803/src/mpfb/data
+https://static.makehumancommunity.org/mpfb/faq/can_i_sell_models.html
+
+The two cerebral cortex surfaces come from OpenNeuro dataset ds006128,
+snapshot 1.0.11, sub-01, lh.pial.T1 and rh.pial.T1 (CC0).
+https://doi.org/10.18112/openneuro.ds006128.v1.0.11
+The surfaces were simplified, smoothed and scaled to fit the avatar.
+Colored regions and pathways are illustrative.
+https://creativecommons.org/publicdomain/zero/1.0/
+
+Three.js r180 and GLTFLoader, bundled in three.js
+
+The MIT License
+
+Copyright © 2010-2025 three.js authors
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in
+all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
+THE SOFTWARE.

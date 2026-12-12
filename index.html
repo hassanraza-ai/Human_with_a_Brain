@@ -10,6 +10,8 @@
 <link rel="preload" as="image" href="atlas.webp">
 <link rel="stylesheet" href="style.css">
 <script defer src="circuit.js"></script>
+<script defer src="three.js"></script>
+<script defer src="model.js"></script>
 <script defer src="app.js"></script>
 </head>
 <body>
@@ -30,6 +32,7 @@
 <main>
   <section class="stage" aria-label="Interactive anatomy">
     <div class="grid"></div>
+    <canvas id="anatomy" hidden aria-label="Interactive Blender model. Drag to rotate and tap the cortex to stimulate a region."></canvas>
     <div id="scene">
       <div id="plate">
         <img class="model" id="human" alt="Left profile of a human with a translucent head showing the brain and spinal cord" src="atlas.webp" draggable="false">
@@ -60,6 +63,13 @@
     <div class="title"><h1>Neural pathways</h1><button id="info" aria-label="Learn about selected pathway" title="About this pathway"><i data-icon="info"></i></button></div>
     <p class="hint">Select a pathway to activate.</p>
     <div id="pathways"></div>
+    <div id="motor" hidden>
+      <div class="title"><strong id="action">Motor cortex</strong>
+        <select id="side" aria-label="Body side"><option value="R">Right</option><option value="L">Left</option><option value="both">Both</option></select>
+      </div>
+      <div id="axes"></div>
+      <button id="relax"><i data-icon="reset"></i>Relax pose</button>
+    </div>
     <div id="inputs" hidden>
       <button id="auto" role="switch" aria-checked="true">Automatic input<span></span></button>
       <div style="--tone:#53e5ff">

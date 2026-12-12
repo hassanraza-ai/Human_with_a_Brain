@@ -146,7 +146,57 @@ const duration = 4;
 const current = () => pathways[selected];
 const net = () => Number($('#excite').value) - Number($('#inhibit').value);
 const circuit = createCircuit();
-const canFire = () => view !== 2 || net() >= threshold;
+let model;
+const controls = [
+  ['lift', 'Arm lift', 0, [0]],
+  ['bend', 'Elbow bend', 0, [0, 3]],
+  ['grip', 'Hand grip', 0, [0, 3]],
+  ['horizontal', 'Look left / right', -100, [1]],
+  ['vertical', 'Look down / up', -100, [1]],
+  ['turn', 'Turn head', -100, [2]],
+  ['jaw', 'Open jaw', 0, [4]],
+];
+for (const [name, title, min] of controls) {
+  const row = document.createElement('div');
+  row.innerHTML =
+    '<label for="' +
+    name +
+    '">' +
+    title +
+    '<output for="' +
+    name +
+    '"></output></label><input type="range" id="' +
+    name +
+    '" min="' +
+    min +
+    '" value="0" max="100">';
+  $('#axes').append(row);
+}
+function resetPose() {
+  for (const [name] of controls) $('#' + name).value = 0;
+  stopSignal();
+  updateInputs();
+}
+$('#relax').onclick = resetPose;
+function updateModelPanel() {
+  const show = !!model && view !== 2;
+  $('#motor').hidden = !show;
+  $('#anatomy').hidden = !model;
+  document.body.classList.toggle('linked', !!model && view === 2);
+  $('#scene').hidden = show;
+  document.body.classList.toggle('simulation', show);
+  if (!show) return;
+  $('h1').textContent = 'Brain controls';
+  $('.hint').textContent = 'Select a pathway or tap the 3D brain.';
+  $('#orientation').textContent = 'Drag to rotate';
+  $('#action').textContent = current().region;
+  $('#side').hidden = ![0, 2, 3].includes(selected);
+  controls.forEach(
+    ([name, , , indices]) => ($('#' + name).parentElement.hidden = !indices.includes(selected)),
+  );
+}
+
+const canFire = () => (!model && view !== 2) || net() >= threshold;
 const accent = () => (view === 2 ? (canFire() ? '#54eaff' : '#ff88a7') : current().color);
 
 pathways.forEach((path, index) => {
@@ -198,6 +248,20 @@ pathways.forEach((path, index) => {
 });
 
 function drawLayout() {
+  if (model) {
+    $('#anatomy').hidden = view === 2 && zoom > 1;
+    if (!$('#anatomy').hidden) model.resize();
+  }
+  if (model && view !== 2) {
+    const ratio = Math.min(devicePixelRatio, 2);
+    trace.width = trace.clientWidth * ratio;
+    trace.height = trace.clientHeight * ratio;
+    trace.getContext('2d').setTransform(ratio, 0, 0, ratio, 0, 0);
+    $('#plus').disabled = zoom >= 2.4;
+    $('#minus').disabled = zoom <= 0.8;
+    render();
+    return;
+  }
   const cells = view === 2;
   const aspect = view ? 2 / 3 : 1;
   width = stage.clientWidth;
@@ -271,7 +335,8 @@ function updateInputs() {
   all('input').forEach((input) => {
     const percent = ((input.value - input.min) / (input.max - input.min)) * 100;
     input.style.setProperty('--value', percent + '%');
-    $('output[for="' + input.id + '"]').textContent = input.value + (input === rate ? ' Hz' : '');
+    $('output[for="' + input.id + '"]').textContent =
+      input.value + (input === rate ? ' Hz' : input.closest('#axes') ? '%' : '');
   });
   root.style.setProperty('--accent', accent());
 
@@ -306,6 +371,7 @@ function showView(id) {
 }
 
 function markSelection() {
+  updateModelPanel();
   for (const selector of ['.spot', '.pathway']) {
     all(selector).forEach((el, i) => el.setAttribute('aria-pressed', i === selected));
   }
@@ -316,6 +382,13 @@ function markSelection() {
 function updateResponse() {
   const path = current();
   const arrived = pulse >= 1.25 || reduced.matches;
+  if (model && !canFire()) {
+    $('#phase').textContent = path.region;
+    $('#outcome').textContent = 'Below threshold';
+    $('#detail').textContent = 'Increase excitation or reduce inhibition in Neurons.';
+    $('#state').textContent = 'Inhibited';
+    return;
+  }
   $('#phase').textContent = path.region;
   $('#outcome').textContent = arrived ? path.response : 'Signal traveling…';
   $('#detail').textContent = path.detail;
@@ -325,6 +398,7 @@ function updateResponse() {
 function activate(index) {
   selected = index;
   firing = true;
+  if (model) circuit.startResponse();
   pulse = 0;
   response.hidden = false;
   setPlaying(true);
@@ -508,7 +582,17 @@ function drawTrace() {
 }
 
 function render() {
-  drawSignals();
+  if (model && view !== 2) {
+    const age = pulse - 1.15;
+    const envelope = Math.min(1, Math.max(0, age * 2.8), Math.max(0, (duration - pulse) * 2));
+    const drive =
+      firing && canFire() && circuit.outputFired() ? envelope * envelope * (3 - 2 * envelope) : 0;
+    model.draw(reduced.matches ? 0 : elapsed, reduced.matches && firing && canFire() ? 1 : drive);
+  } else {
+    drawSignals();
+    if (model)
+      model.draw(reduced.matches ? 0 : elapsed, reduced.matches ? 0 : circuit.responseStrength());
+  }
   drawTrace();
   if (!response.hidden) {
     $('#progress').style.width = (reduced.matches ? 100 : (pulse / duration) * 100) + '%';
@@ -518,7 +602,7 @@ function render() {
 
 let previous;
 function frame(now) {
-  const delta = Math.min(0.08, (now - (previous ?? now)) / 1000) * Number($('#speed').value);
+  const delta = Math.min(0.25, (now - (previous ?? now)) / 1000) * Number($('#speed').value);
   previous = now;
   if (playing && !$('#manual').open && (!reduced.matches || firing || view === 2)) {
     const tick = Math.round(elapsed * 120);
@@ -527,7 +611,10 @@ function frame(now) {
       if (view === 2) {
         circuit.advance(1 / 120);
         samples.push({ tick: i, output: circuit.traceValue() });
-      } else samples.push({ tick: i, rate: Number(rate.value) / (firing ? 1 : 3.4) });
+      } else {
+        if (model && firing) circuit.advance(1 / 120, false);
+        samples.push({ tick: i, rate: canFire() ? Number(rate.value) / (firing ? 1 : 3.4) : 0 });
+      }
     }
     if (samples.length > 490) samples.splice(0, samples.length - 490);
     if (firing) {
@@ -535,11 +622,11 @@ function frame(now) {
       pulse += delta;
       if (traveling && pulse >= 1.25) {
         updateResponse();
-        tone();
+        if (!model) tone();
       }
       if (pulse >= duration) {
         stopSignal();
-        if (reduced.matches) drawSignals();
+        if (reduced.matches) render();
       }
     }
     if (!reduced.matches) render();
@@ -553,14 +640,16 @@ function guide(about) {
   const experiment =
     '<p>Switch off <strong>Automatic input</strong> for a manual experiment. Tap both blue excitatory cells within a second. Each supplies half the excitation. At 60 units the integrator fires, sending spikes through both relays to the output.</p>' +
     '<p>Try the pink cell between taps to subtract inhibition. Hold any neuron to repeat, drag between cells, or use keys <strong>1–7</strong> in left-to-right column order. Stimulating a downstream cell directly bypasses the earlier ones.</p>' +
-    '<p><strong>Stimulate inputs</strong> tests all three inputs together. The trace follows output spikes. The same example circuit represents each pathway.</p>';
+    '<p><strong>Stimulate inputs</strong> tests all three inputs together. The trace follows output spikes. Each spike animates the selected response in the body preview. The same example circuit represents each pathway.</p>';
   $('#manual h2').textContent = about ? (view === 2 ? 'Firing threshold' : item.region) : 'Quick guide';
   $('article').innerHTML =
     (about
       ? view === 2
         ? experiment
         : '<p>' + item.detail + '</p>'
-      : '<p>Select a branching neuron or pathway in <strong>Human</strong> or <strong>Brain</strong>. Follow the pulses and open <strong>Explore circuit</strong> to stimulate individual cells.</p>' +
+      : (model
+          ? '<p>Drag either model to rotate. Select a highlighted area on the cortex to send a signal through the circuit. Use the sliders to pose the body directly. Relax pose releases all manual controls.</p>'
+          : '<p>Select a branching neuron or pathway in <strong>Human</strong> or <strong>Brain</strong>. Follow the pulses and open <strong>Explore circuit</strong> to stimulate individual cells.</p>') +
         experiment +
         '<p>Adjust the firing rate to change spike frequency. Playback speed changes how quickly time passes. Pause to inspect a signal.</p>' +
         '<p>Use <strong>1–5</strong> for pathways, <strong>F</strong> to fire, <strong>P</strong> to pause or resume, and <strong>R</strong> to reset.</p>') +
@@ -582,7 +671,13 @@ scene.onpointermove = (event) => {
 scene.onlostpointercapture = () => (pan = null);
 
 all('[data-view]').forEach((button) => (button.onclick = () => showView(Number(button.dataset.view))));
-all('input').forEach((input) => (input.oninput = updateInputs));
+all('input').forEach(
+  (input) =>
+    (input.oninput = () => {
+      if (input.closest('#axes')) stopSignal();
+      updateInputs();
+    }),
+);
 $('#explore').onclick = () => showView(2);
 $('#fire').onclick = () => {
   if (view !== 2) return activate(selected);
@@ -598,6 +693,8 @@ $('#reset').onclick = () => {
   elapsed = pulse = selected = 0;
   samples.length = 0;
   $('#auto').setAttribute('aria-checked', 'true');
+  model?.reset();
+  $('#side').value = 'R';
   all('input').forEach((input) => (input.value = input.defaultValue));
   $('#speed').value = '1';
   setPlaying(true);
@@ -610,6 +707,7 @@ for (const [selector, step] of [
   ['#fit', 0],
 ]) {
   $(selector).onclick = () => {
+    if (!step) model?.reset();
     zoom = step ? Math.round((zoom + step) * 10) / 10 : 1;
     drawLayout();
   };
@@ -657,3 +755,13 @@ updateInputs();
 new ResizeObserver(drawLayout).observe(stage);
 document.fonts.ready.then(drawLayout);
 requestAnimationFrame(frame);
+
+loadModel()
+  .then((loaded) => {
+    model = loaded;
+    markSelection();
+  })
+  .catch((error) => {
+    console.warn('3D model unavailable', error);
+    if (view !== 2) $('#orientation').textContent = '2D fallback';
+  });
