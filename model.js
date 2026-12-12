@@ -3,7 +3,7 @@ async function loadModel() {
   const T = THREE;
   const canvas = $('#anatomy');
   const renderer = new T.WebGLRenderer({ canvas, antialias: true, alpha: true });
-  const { scene: human } = await new T.GLTFLoader().loadAsync('synapse.glb');
+  const { human, cortex, bones, transforms, rotate } = await loadRig('synapse.glb');
   const scenes = [new T.Scene(), new T.Scene()];
   const cameras = scenes.map(() => new T.OrthographicCamera(-1, 1, 1, -1, 0.01, 8));
   const brain = new T.Group();
@@ -15,92 +15,33 @@ async function loadModel() {
     [0.047, 0.885, 0.026],
     [0.051, 0.85, 0.096],
   ].map((p) => new T.Vector3(...p));
-  const transforms = [];
-  const bones = {};
-  const cortex = [];
   const actors = [human, brain];
-  human.updateMatrixWorld(true);
-  human.traverse((object) => {
-    if (object.isBone) {
-      bones[object.name] = object;
-      transforms.push({
-        object,
-        rest: object.quaternion.clone(),
-        inverse: object.getWorldQuaternion(new T.Quaternion()).invert(),
-      });
+  for (const object of cortex) {
+    const geometry = object.geometry;
+    const position = geometry.attributes.position;
+    const colors = [];
+    for (let i = 0; i < position.count; i++) {
+      const point = new T.Vector3().fromBufferAttribute(position, i);
+      point.x = Math.abs(point.x);
+      const color = new T.Color('#2955af');
+      const region = nearest(point);
+      const distance = point.distanceTo(regionCenters[region]);
+      color.lerp(
+        new T.Color(['#ffa12f', '#ac6bff', '#14db9e', '#ff4681', '#19cfff'][region]),
+        Math.min(1, Math.max(0, (0.031 - distance) * 85)),
+      );
+      colors.push(color.r, color.g, color.b);
     }
-    if (!object.isMesh) return;
-    object.frustumCulled = false;
-    const type = object.material.name;
-    if (type === 'Cortex') {
-      const geometry = object.geometry;
-      const position = geometry.attributes.position;
-      const colors = [];
-      for (let i = 0; i < position.count; i++) {
-        const point = new T.Vector3().fromBufferAttribute(position, i);
-        point.x = Math.abs(point.x);
-        const color = new T.Color('#2955af');
-        const region = nearest(point);
-        const distance = point.distanceTo(regionCenters[region]);
-        color.lerp(
-          new T.Color(['#ffa12f', '#ac6bff', '#14db9e', '#ff4681', '#19cfff'][region]),
-          Math.min(1, Math.max(0, (0.031 - distance) * 85)),
-        );
-        colors.push(color.r, color.g, color.b);
-      }
-      geometry.setAttribute('color', new T.Float32BufferAttribute(colors, 3));
-      object.material = new T.MeshPhongMaterial({
-        vertexColors: true,
-        specular: 0x5578ab,
-        shininess: 22,
-        emissive: 0x07112a,
-      });
-      cortex.push(object);
-      brain.add(object.clone());
-      return;
-    }
-    if (type === 'Suit' || type === 'Ceramic') {
-      const mat = new T.MeshPhongMaterial({
-        color: 0x5687b7,
-        specular: 0x457ca6,
-        shininess: 30,
-        transparent: true,
-      });
-      mat.onBeforeCompile = (shader) => {
-        shader.vertexShader =
-          'varying vec3 rest;\n' +
-          shader.vertexShader.replace(
-            '#include <begin_vertex>',
-            '#include <begin_vertex>\nrest=position;',
-          );
-        shader.fragmentShader =
-          'varying vec3 rest;\n' +
-          shader.fragmentShader.replace(
-            '#include <opaque_fragment>',
-            `
-        float edge=pow(1.0-max(0.0,dot(normalize(vViewPosition),normal)),2.3);
-        float fabric=1.0-smoothstep(.632,.635,rest.y);
-        fabric*=1.0-smoothstep(.205,.225,rest.z)*smoothstep(.435,.475,abs(rest.x));
-        outgoingLight=mix(outgoingLight,outgoingLight*vec3(.115,.24,.46),fabric);
-        outgoingLight+=vec3(.04,.48,1.)*edge;
-        float collar=1.-smoothstep(.001,.002,abs(rest.y-.626));
-        outgoingLight+=vec3(.04,.6,.78)*collar;
+    geometry.setAttribute('color', new T.Float32BufferAttribute(colors, 3));
+    object.material = new T.MeshPhongMaterial({
+      vertexColors: true,
+      specular: 0x5578ab,
+      shininess: 22,
+      emissive: 0x07112a,
+    });
 
-        float skull=smoothstep(.799,.84,rest.y);
-        diffuseColor.a=mix(1.,.13+.62*edge,skull);
-        if(fabric>.55){
-          float stripe=fract(155.*rest.y);
-          outgoingLight*=.88+.12*smoothstep(.0,.27,stripe);
-          float seam=abs(rest.y-.472-.37*abs(rest.x));
-          if(rest.z>.036 && abs(rest.x)<.19) outgoingLight+=vec3(.02,.45,.67)*(1.-smoothstep(.0004,.002,seam));
-          diffuseColor.a*=smoothstep(.16,.245,rest.y);
-        }
-        #include <opaque_fragment>`,
-          );
-      };
-      object.material = mat;
-    } else if (type === 'Iris') object.material = new T.MeshBasicMaterial({ color: 0x39eaff });
-  });
+    brain.add(object.clone());
+  }
   function nearest(point) {
     let region = 0;
     regionCenters.forEach((p, i) => {
@@ -138,21 +79,6 @@ async function loadModel() {
       scene.add(light);
     }
   });
-  const mouth = new T.Mesh(
-    new T.SphereGeometry(1, 24, 12),
-    new T.MeshBasicMaterial({ color: 0x061326 }),
-  );
-  mouth.position.set(0, 0.728, 0.128);
-  mouth.scale.set(0.024, 0.019, 0.015);
-  bones.head.attach(mouth);
-  const axes = { x: new T.Vector3(1, 0, 0), y: new T.Vector3(0, 1, 0), z: new T.Vector3(0, 0, 1) };
-  const byName = Object.fromEntries(transforms.map((t) => [t.object.name, t]));
-  function rotate(name, axis, angle) {
-    const { object, inverse } = byName[name];
-    const direction = axes[axis].clone().applyQuaternion(inverse);
-    object.quaternion.multiply(new T.Quaternion().setFromAxisAngle(direction, angle));
-  }
-
   const glowMap = document.createElement('canvas');
   glowMap.width = glowMap.height = 64;
   glow(glowMap.getContext('2d'), 32, 32, 32, '#ffffff');

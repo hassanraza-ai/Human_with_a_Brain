@@ -1,115 +1,110 @@
 <!doctype html>
 <html lang="en">
 <head>
-<meta charset="UTF-8">
+<meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="theme-color" content="#060c17">
-<meta name="description" content="Explore a human brain, trace five neural pathways, and experiment with excitatory and inhibitory neurons in an interactive neuroscience simulation.">
-<title>Synapse — Interactive Brain Simulator</title>
+<meta name="theme-color" content="#080f1a">
+<title>Synapse — Human training studio</title>
 <link rel="icon" href="synapse.svg">
-<link rel="preload" as="image" href="atlas.webp">
-<link rel="stylesheet" href="style.css">
-<script defer src="circuit.js"></script>
+<link rel="stylesheet" href="studio.css">
 <script defer src="three.js"></script>
-<script defer src="model.js"></script>
-<script defer src="app.js"></script>
+<script defer src="rig.js"></script>
+<script defer src="motor.js"></script>
+<script defer src="shared.js"></script>
+<script defer src="world.js"></script>
+<script defer src="studio.js"></script>
 </head>
 <body>
 <header>
-  <div class="brand"><img src="synapse.svg" width="39" height="39" alt="">Synapse</div>
-  <nav aria-label="View">
-    <button data-view="0" aria-pressed="true"><i data-icon="human"></i>Human</button>
-    <button data-view="1"><i data-icon="brain"></i>Brain</button>
-    <button data-view="2"><i data-icon="neuron"></i>Neurons</button>
-  </nav>
-  <div class="utilities">
-    <button id="help"><i data-icon="guide"></i>Guide</button>
-    <span class="divide"></span>
-    <button id="audio" aria-label="Sound" aria-pressed="false" title="Toggle sound"><i data-icon="mute"></i></button>
-    <button id="full" aria-label="Full screen" title="Full screen"><i data-icon="full"></i></button>
-  </div>
+ <div class="brand"><img src="synapse.svg" alt="" width="37">Synapse</div>
+ <nav aria-label="Workspace">
+  <button id="worldView" aria-pressed="true"><i data-icon="box"></i>World</button>
+  <button id="brainView" aria-pressed="false"><i data-icon="brain"></i>Brain</button>
+  <a href="atlas.html"><i data-icon="body"></i>Anatomy</a>
+ </nav>
+ <div class="actions">
+  <button id="help" title="Guide" aria-label="Guide"><i data-icon="help"></i></button>
+  <button id="sync" title="Sync main brain" aria-label="Sync main brain"><i data-icon="sync"></i><span>Sync</span></button>
+  <button id="share"><i data-icon="merge"></i>Contribute</button>
+ </div>
 </header>
 <main>
-  <section class="stage" aria-label="Interactive anatomy">
-    <div class="grid"></div>
-    <canvas id="anatomy" hidden aria-label="Interactive Blender model. Drag to rotate and tap the cortex to stimulate a region."></canvas>
-    <div id="scene">
-      <div id="plate">
-        <img class="model" id="human" alt="Left profile of a human with a translucent head showing the brain and spinal cord" src="atlas.webp" draggable="false">
-        <img class="model" id="brain" alt="Left side of the brain" src="brain.webp" draggable="false" hidden>
-        <canvas id="cells" aria-label="Two excitatory neurons and one inhibitory neuron feed a central cell. Its axon branches to two relays and an output neuron." hidden></canvas>
-        <canvas id="signals"></canvas>
-        <div id="network" role="group" aria-label="Stimulate individual neurons" hidden></div>
-      </div>
-      <svg id="leader" aria-hidden="true"><polyline/><circle r="2"/></svg>
-      <div id="tag"></div><div id="spots"></div>
-    </div>
-    <div class="status"><b></b><span id="live">Live</span><span id="orientation">Left hemisphere</span></div>
-    <div class="zoom">
-      <button id="plus" title="Zoom in" aria-label="Zoom in"><i data-icon="plus"></i></button>
-      <button id="minus" title="Zoom out" aria-label="Zoom out"><i data-icon="minus"></i></button>
-      <button id="fit" title="Reset view" aria-label="Reset view"><i data-icon="fit"></i></button>
-    </div>
-    <button id="explore"><i data-icon="neuron"></i>Explore circuit <span>→</span></button>
-    <div id="sum" hidden></div>
-    <div class="response" hidden>
-      <canvas id="effect" width="220" height="180" aria-hidden="true"></canvas>
-      <div><small id="phase"></small><strong id="outcome" aria-live="polite"></strong><p id="detail"></p></div>
-      <button id="close" aria-label="Dismiss result"><i data-icon="close"></i></button>
-      <div id="progress"></div>
-    </div>
-  </section>
-  <aside>
-    <div class="title"><h1>Neural pathways</h1><button id="info" aria-label="Learn about selected pathway" title="About this pathway"><i data-icon="info"></i></button></div>
-    <p class="hint">Select a pathway to activate.</p>
-    <div id="pathways"></div>
-    <div id="motor" hidden>
-      <div class="title"><strong id="action">Motor cortex</strong>
-        <select id="side" aria-label="Body side"><option value="R">Right</option><option value="L">Left</option><option value="both">Both</option></select>
-      </div>
-      <div id="axes"></div>
-      <button id="relax"><i data-icon="reset"></i>Relax pose</button>
-    </div>
-    <div id="inputs" hidden>
-      <button id="auto" role="switch" aria-checked="true">Automatic input<span></span></button>
-      <div style="--tone:#53e5ff">
-        <label for="excite">Excitatory input <output for="excite"></output></label>
-        <input id="excite" type="range" min="0" max="100" value="85">
-      </div>
-      <div style="--tone:#ff88a7">
-        <label for="inhibit">Inhibitory input <output for="inhibit"></output></label>
-        <input id="inhibit" type="range" min="0" max="100" value="15">
-      </div>
-      <div>
-        <label for="meterValue">Group input / threshold <output id="meterValue" for="excite inhibit"></output></label>
-        <div class="meter" aria-hidden="true"><span></span></div>
-        <small>Both excitatory cells together supply the full input.</small>
-        <div class="readings">
-          <span>Last input<strong id="received">—</strong></span>
-          <span>Output spikes<strong id="count">0</strong></span>
-        </div>
-      </div>
-    </div>
-    <div class="tune">
-      <label for="rate">Firing rate <output id="hz" for="rate"></output></label>
-      <input id="rate" type="range" min="5" max="100" step="5" value="40">
-      <div class="scale"><span>5 Hz</span><span>100 Hz</span></div>
-    </div>
-    <button id="fire"><i data-icon="zap"></i><span>Fire neurons</span></button>
-  </aside>
-  <section class="monitor" aria-label="Simulation playback">
-    <div class="caption"><i data-icon="wave"></i><div>Neural activity<small id="state">Resting</small></div></div>
-    <canvas id="wave" aria-label="Illustrative activity trace"></canvas>
-    <div class="transport">
-      <button id="play" aria-label="Pause"><i data-icon="pause"></i></button>
-      <button id="reset" title="Reset simulation" aria-label="Reset simulation"><i data-icon="reset"></i></button>
-      <label class="speed"><select id="speed" aria-label="Playback speed"><option value="0.25">0.25×</option><option value="0.5">0.5×</option><option selected value="1">1×</option><option value="2">2×</option></select><i data-icon="down"></i></label>
-    </div>
-  </section>
+ <section id="scene" aria-label="3D training world">
+  <canvas id="world" aria-label="Drag to rotate. Select a limb to edit its movement or the head to inspect the brain."></canvas>
+  <canvas id="overlay" aria-hidden="true"></canvas>
+  <div class="sceneTitle">
+    <div class="live"><b></b><span id="state">Loading model</span></div>
+    <h1 id="title">Wave</h1>
+    <p id="readout">Drag to orbit · Select a body part</p>
+  </div>
+  <div id="zoom">
+    <button title="Zoom in" aria-label="Zoom in" data-zoom=".2">+</button>
+    <button title="Zoom out" aria-label="Zoom out" data-zoom="-.2">−</button>
+    <button title="Reset camera" aria-label="Reset camera" data-zoom="0"><i data-icon="fit"></i></button>
+  </div>
+  <div id="legend" hidden><span>Positive</span><span>Negative</span>Width shows weight strength</div>
+  <div id="loading">Loading human rig…</div>
+  <div class="transport">
+    <button id="play" aria-label="Pause" title="Play or pause"></button>
+    <button id="restart" aria-label="Restart motion" title="Restart motion"><i data-icon="reset"></i></button>
+    <span>A</span><input id="phase" type="range" aria-label="Movement phase" min="0" max="100" value="0"><span>B</span>
+    <select id="speed" aria-label="Playback speed"><option value=".25">0.25×</option><option value=".5">0.5×</option><option value="1" selected>1×</option><option value="2">2×</option></select>
+  </div>
+ </section>
+ <aside>
+  <div class="heading"><h2>Training studio</h2><button id="undo" title="Undo last training" aria-label="Undo last training" disabled><i data-icon="undo"></i></button></div>
+  <div class="row"><label for="skill">Skill</label><button id="add">+ New skill</button></div>
+  <select id="skill"></select>
+  <div id="modes" role="group" aria-label="Learning method">
+    <button data-mode="teach" aria-pressed="true">Teach</button>
+    <button data-mode="reward" aria-pressed="false">Reward</button>
+    <button data-mode="explore" aria-pressed="false">Explore</button>
+  </div>
+  <div id="teach">
+   <p>Set two poses, then train the brain to move between them.</p>
+   <div id="poses"><button aria-pressed="true">Pose A</button><button aria-pressed="false">Pose B</button></div>
+   <div class="row"><label for="part">Body part</label><button id="neutral">Reset pose</button></div>
+   <select id="part"></select>
+   <div id="joints"></div>
+  </div>
+  <div id="reward" hidden>
+   <p>Reinforcement learning tries small changes and keeps the ones that earn higher rewards.</p>
+   <label for="task">Reward goal</label>
+   <select id="task"><option value="lift">Raise both arms</option><option value="squat">Squat symmetrically</option><option value="step">Alternate knees</option><option value="bow">Bow forward</option></select>
+   <p id="objective"></p>
+  </div>
+  <div id="explore" hidden><p>Explore new movements without examples. The brain rewards poses that differ from its existing skills, with a penalty for excessive joint motion.</p></div>
+  <div class="training">
+    <div class="row"><strong id="metric">Pose match</strong><output id="score">—</output></div>
+    <progress id="progress" max="60" value="0"></progress>
+    <p id="notice" role="status">Loading shared weights…</p>
+    <button id="train" class="primary" disabled><i data-icon="train"></i><span>Train skill</span></button>
+    <div id="source"><i data-icon="branch"></i><span id="revision"></span></div>
+  </div>
+ </aside>
 </main>
-<dialog id="manual">
-  <div class="title"><h2></h2><button id="dismiss" aria-label="Close dialog"><i data-icon="close"></i></button></div>
-  <article></article>
+<dialog id="modal">
+ <div class="heading"><h2 id="dialogTitle"></h2><button aria-label="Close" id="close">×</button></div>
+ <article id="guide" hidden>
+  <p><strong>World</strong> lets you rotate the character, select a joint group and scrub the motion from A to B. Choose New skill to start with a relaxed pose.</p>
+  <p><strong>Teach</strong> fits the model to both example poses. Editing a slider previews your target. Train skill saves learned weights in this browser. Play runs the learned motion.</p>
+  <p><strong>Reward</strong> optimizes a two-step policy using goal scores. <strong>Explore</strong> rewards novelty without a teacher. Undo restores the previous training run.</p>
+  <p><strong>Brain</strong> shows blue skill and timing inputs, green hidden units, gold motor targets and violet joint feedback. Select a node for its current value or a connection for its exact weight. Cyan links are positive and pink links are negative. Thicker lines mean larger absolute weights.</p>
+  <p>This is a simplified joint controller with 18 motor channels. The motion uses joint limits and foot contact estimates. The graph uses the shape of a cerebral cortex for visualization.</p>
+  <p><strong>Contribute</strong> proposes a skill on GitHub. Sync loads the average of merged weights for each skill. Local versions stay active until you choose the shared version.</p>
+  <a href="human.blend" download>Download Blender source</a> · <a href="CREDITS.txt">Credits</a>
+ </article>
+ <form id="newSkill" hidden><label for="name">Skill name</label><input id="name" maxlength="28" pattern="[A-Za-z][A-Za-z0-9 \-]{0,27}" required placeholder="Example: Salute"><p>Use letters, digits, spaces or hyphens. Begin with a letter.</p><button class="primary">Create skill</button></form>
+ <article id="publish" hidden>
+   <p id="summary"></p>
+   <p>Submit the trained weights as a public GitHub pull request. Sign in, use the proposed file path and contents, then choose a new branch and open the pull request. GitHub may ask you to fork first. If the editor is empty, paste the weights below.</p>
+   <p>After review and merge, Sync includes this submission in the skill average. Each distinct file counts once.</p>
+   <label for="filename">File path</label><input id="filename" readonly>
+   <label for="payload">Weights</label><textarea id="payload" readonly></textarea>
+   <div class="row"><button id="copy">Copy weights</button><a id="download" download>Download JSON</a></div>
+   <a id="github" class="primary" target="_blank" rel="noopener">Continue to GitHub ↗</a>
+ </article>
+ <article id="syncInfo" hidden><p id="syncResult"></p><button id="useMain" class="primary">Use shared version</button></article>
 </dialog>
 </body>
 </html>

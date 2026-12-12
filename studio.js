@@ -1,0 +1,484 @@
+'use strict';
+const $ = (s) => document.querySelector(s);
+const all = (s) => [...document.querySelectorAll(s)];
+const paths = {
+  box: 'M12 2 3 7v10l9 5 9-5V7zM3 7l9 5 9-5m-9 5v10',
+  brain:
+    'M12 5c-1-5-7-3-6 1-3 0-4 4-2 6-4 3 0 7 2 6 0 5 6 5 6 1V5c1-5 7-3 6 1 3 0 4 4 2 6 4 3 0 7-2 6 0 5-6 5-6 1M6 6q0 3 2 3m10-3q0 3-2 3M6 18q0-3 2-3m10 3q0-3-2-3',
+  body: 'M9 5a3 3 0 1 0 6 0 3 3 0 1 0-6 0M4 21v-3c0-10 16-10 16 0v3z',
+  help: 'M2 12a10 10 0 1 0 20 0 10 10 0 1 0-20 0M9 9a3 3 0 1 1 4 3q-1 1-1 2m0 3v.1',
+  sync: 'M3 10a9 9 0 0 1 15-5l3 3V3m0 5h-5M21 14a9 9 0 0 1-15 5l-3-3v5m0-5h5',
+  merge:
+    'M6 8v9M4 6a2 2 0 1 0 4 0 2 2 0 0 0-4 0M4 19a2 2 0 1 0 4 0 2 2 0 1 0-4 0M8 7c1 5 9 2 10 10m-2 2a2 2 0 1 0 4 0 2 2 0 1 0-4 0',
+  fit: 'M3 9V3h6m6 0h6v6m0 6v6h-6m-6 0H3v-6',
+  play: 'M7 4v16l13-8z',
+  pause: 'M8 6v12m8-12v12',
+  reset: 'M3 11a9 9 0 1 1 2 7M3 5v6h6',
+  undo: 'M9 5l-6 6 6 6m-6-6h11q7 0 7 8',
+  train: 'M14 2 4 14h7l-1 8 10-12h-7z',
+  branch: 'M6 3v14m-2 2a2 2 0 1 0 4 0 2 2 0 0 0-4 0M6 15q12 0 12-8m-2-2a2 2 0 1 0 4 0 2 2 0 0 0-4 0',
+};
+function icon(name) {
+  return (
+    '<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="' +
+    (name === 'pause' ? 3.4 : 1.8) +
+    '" stroke-linecap="round" stroke-linejoin="round"><path d="' +
+    paths[name] +
+    '"/></svg>'
+  );
+}
+all('i').forEach((i) => (i.innerHTML = icon(i.dataset.icon)));
+const reduced = matchMedia('(prefers-reduced-motion: reduce)');
+const key = 'synapse-training-v1';
+const local = new Map();
+let main = new Map(),
+  bank = new Map(),
+  goals = new Map(),
+  sharedUpdates = [];
+let scene,
+  skill,
+  mode = 'teach',
+  part = 0,
+  pose = 0,
+  phase = 0,
+  clock = 0,
+  direction = 1;
+let playing = !reduced.matches,
+  editing = false,
+  run = null,
+  undo = null,
+  revision = 'Bundled',
+  syncing = false;
+let steps = 0,
+  saving = true;
+const values = Array(Motor.size).fill(0);
+function message(text) {
+  $('#notice').textContent = text;
+}
+function save() {
+  try {
+    localStorage.setItem(
+      key,
+      JSON.stringify([...local].map(([skill, weights]) => ({ version: 1, skill, weights }))),
+    );
+    saving = true;
+  } catch {
+    saving = false;
+    message('Storage unavailable. Export your skill before leaving.');
+  }
+}
+function restore() {
+  try {
+    for (const row of JSON.parse(localStorage.getItem(key) || '[]'))
+      if (Motor.valid(row)) local.set(row.skill, row.weights);
+  } catch {
+    saving = false;
+  }
+}
+function refreshBank() {
+  bank = new Map([...main, ...local]);
+  $('#skill').replaceChildren(...[...bank.keys()].map((name) => new Option(name, name)));
+  $('#skill').value = skill;
+}
+function goal() {
+  if (!goals.has(skill)) goals.set(skill, Motor.decode(bank.get(skill)));
+  return goals.get(skill);
+}
+function source() {
+  $('#revision').textContent =
+    (local.has(skill) ? (saving ? 'Local skill' : 'Session only') : 'Main brain') + ' · ' + revision;
+}
+function showDialog(panel, title) {
+  for (const element of all('#modal article,#modal form')) element.hidden = element.id !== panel;
+  $('#dialogTitle').textContent = title;
+  $('#modal').showModal();
+}
+function fill(input) {
+  input.style.setProperty('--fill', (100 * (input.value - input.min)) / (input.max - input.min) + '%');
+}
+function playback(value) {
+  playing = value;
+  if (value) editing = false;
+  $('#state').textContent = run ? 'Training' : editing ? 'Pose preview' : value ? 'Running' : 'Paused';
+  $('#play').innerHTML = icon(value ? 'pause' : 'play');
+  $('#play').setAttribute('aria-label', value ? 'Pause' : 'Play');
+}
+function scrub(p) {
+  phase = p;
+  direction = p === 1 ? -1 : 1;
+  editing = false;
+  playback(false);
+}
+function setPose(index) {
+  pose = index;
+  phase = pose;
+  direction = pose ? -1 : 1;
+  editing = true;
+  playback(false);
+  joints();
+}
+function joints() {
+  all('#poses button').forEach((b, i) => b.setAttribute('aria-pressed', i === pose));
+  $('#part').value = part;
+  $('#joints').replaceChildren();
+  Motor.names.forEach((name, i) => {
+    if (Motor.groupOf(i) !== part) return;
+    const label = document.createElement('label');
+    const row = document.createElement('div');
+    const input = document.createElement('input');
+    const output = document.createElement('output');
+    label.textContent = name;
+    label.htmlFor = input.id = 'motor' + i;
+    input.type = 'range';
+    input.min = Motor.signed(i) ? -97 : 0;
+    input.max = 97;
+    const position = i + pose * Motor.size;
+    input.value = Math.round(goal()[position] * 100);
+    output.textContent = input.value + '%';
+    label.append(output);
+    fill(input);
+    input.oninput = () => {
+      goal()[position] = Number(input.value) / 100;
+      output.textContent = input.value + '%';
+      fill(input);
+      phase = pose;
+      direction = pose ? -1 : 1;
+      editing = true;
+      playback(false);
+      resetMetrics();
+      message('Target changed. Train to save the movement.');
+    };
+    row.append(label, input);
+    $('#joints').append(row);
+  });
+}
+function resetMetrics() {
+  steps = 0;
+  $('#progress').value = 0;
+  $('#score').textContent = '—';
+}
+function changeSkill(name) {
+  skill = name;
+  $('#skill').value = skill;
+  $('#title').textContent = skill;
+  phase = pose = 0;
+  direction = 1;
+  editing = false;
+  playback(!reduced.matches);
+  joints();
+  resetMetrics();
+  source();
+  message(local.has(skill) ? 'Local version active.' : 'Ready to train.');
+}
+function chooseMode(next) {
+  mode = next;
+  for (const b of all('[data-mode]')) {
+    const active = b.dataset.mode === mode;
+    b.setAttribute('aria-pressed', active);
+    $('#' + b.dataset.mode).hidden = !active;
+  }
+  $('#metric').textContent = { teach: 'Pose match', reward: 'Reward', explore: 'Novelty' }[mode];
+  $('#train span').textContent = {
+    teach: 'Train skill',
+    reward: 'Run reinforcement',
+    explore: 'Discover motion',
+  }[mode];
+  resetMetrics();
+  message('Ready to train.');
+  if (next !== 'teach') playback(!reduced.matches);
+}
+function select(target) {
+  if (target === 'brain') return setView(1);
+  if (run) return;
+  if (mode !== 'teach') chooseMode('teach');
+  part = target;
+  joints();
+}
+function setView(id) {
+  scene?.view(id);
+  $('#worldView').setAttribute('aria-pressed', id === 0);
+  $('#brainView').setAttribute('aria-pressed', id === 1);
+  $('#legend').hidden = !id;
+  $('#readout').textContent = id ? 'Select a neuron' : 'Drag to orbit · Select a body part';
+}
+function busy(lock) {
+  for (const field of all('aside button,aside select,aside input,#sync,#share')) {
+    field.disabled = lock;
+  }
+  $('#train').disabled = false;
+  $('#undo').disabled = lock || !undo;
+  $('#sync').disabled = lock || syncing;
+}
+function start() {
+  if (run) return finish(true);
+  const before = bank.get(skill);
+  const advance = Motor.train(mode, before, goal().slice(), $('#task').value, [...bank.values()]);
+  run = { advance, previous: local.get(skill), last: -Infinity };
+  resetMetrics();
+  busy(true);
+  $('#train span').textContent = 'Stop & keep';
+  playback(!reduced.matches);
+  editing = false;
+}
+function finish(stopped) {
+  if (steps) {
+    undo = { name: skill, previous: run.previous };
+    local.set(skill, bank.get(skill));
+    if (mode !== 'teach') goals.delete(skill);
+    save();
+    source();
+    joints();
+  }
+  run = null;
+  busy(false);
+  $('#train span').textContent = {
+    teach: 'Train skill',
+    reward: 'Run reinforcement',
+    explore: 'Discover motion',
+  }[mode];
+  if (saving)
+    message(
+      steps ? (stopped ? 'Stopped · ' : '') + steps + ' steps · Saved locally.' : 'Training cancelled.',
+    );
+  playback(!reduced.matches);
+}
+function learn(time) {
+  if (!run || time - run.last < 40) return;
+  const count = Math.min(60 - steps, steps ? Math.max(1, Math.floor((time - run.last) / 40)) : 1);
+  run.last = time;
+  let result;
+  for (let i = 0; i < count; i++) result = run.advance();
+  steps = result.step;
+  bank.set(skill, result.weights);
+  const label = (x) => (mode === 'teach' ? (100 * x).toFixed(1) + '%' : x.toFixed(3));
+  const score = label(result.initial) + ' → ' + label(result.score);
+  $('#score').textContent = score;
+  $('#progress').value = steps;
+  message('Step ' + steps + ' of 60');
+  if (steps === 60) finish(false);
+}
+let previous;
+function frame(now) {
+  const dt = Math.min(0.18, (now - (previous ?? now)) / 1000);
+  previous = now;
+  if (!$('#modal').open) {
+    learn(now);
+    if (playing) {
+      clock += dt * Number($('#speed').value);
+      phase += (direction * dt * Number($('#speed').value)) / 1.28;
+      if (phase >= 1 || phase <= 0) {
+        direction *= -1;
+        phase = Motor.clamp(phase, 0, 1);
+      }
+    }
+  }
+  const t = phase * phase * (3 - 2 * phase);
+  const signals = Motor.forward(bank, skill, t, values);
+  for (let i = 0; i < values.length; i++) {
+    if (editing) values[i] = goal()[pose * Motor.size + i];
+    else values[i] += signals.command[i] * (playing ? 1 - Math.exp(-dt * 18) : 1);
+  }
+  $('#phase').value = Math.round(100 * phase);
+  fill($('#phase'));
+  scene.draw({ skill, bank, phase: t, signals, values, time: reduced.matches ? 0 : clock });
+  requestAnimationFrame(frame);
+}
+async function sync(manual) {
+  if (syncing || run) return;
+  syncing = true;
+  $('#sync').disabled = true;
+  let result;
+  try {
+    const next = await SharedBrain.sync();
+    if (run) return;
+    for (const name of main.keys()) {
+      if (
+        !local.has(name) &&
+        goals.has(name) &&
+        goals.get(name).every((v, i) => v === Math.tanh(main.get(name)[i]))
+      )
+        goals.delete(name);
+    }
+    main = next.bank;
+    revision = next.sha.slice(0, 7);
+    sharedUpdates = next.updates;
+    // A sync never discards a local trained version or an edited teaching target.
+    if (!main.has(skill) && !local.has(skill)) skill = main.keys().next().value;
+    refreshBank();
+    source();
+    joints();
+    $('#title').textContent = skill;
+    result =
+      'Main brain ' +
+      revision +
+      ' · ' +
+      main.size +
+      ' skills · ' +
+      sharedUpdates.length +
+      ' merged contributions.';
+    if (next.skipped) result += ' Skipped ' + next.skipped + ' invalid files.';
+    if (local.has(skill)) result += ' Your local copy of ' + skill + ' is active.';
+  } catch {
+    result = 'GitHub could not be reached. Using ' + revision + ' weights. Retry Sync later.';
+    if (!manual && !run) message(result);
+  } finally {
+    syncing = false;
+    $('#sync').disabled = !!run;
+  }
+  if (manual) {
+    $('#syncResult').textContent = result;
+    $('#useMain').hidden = !local.has(skill) || !main.has(skill);
+    showDialog('syncInfo', 'Sync brain');
+  }
+}
+async function share() {
+  if (!local.has(skill)) {
+    $('#syncResult').textContent =
+      'This skill uses the shared weights. Change the poses and train, or run Reward or Explore, to create a local version for review.';
+    $('#useMain').hidden = true;
+    showDialog('syncInfo', 'Train a local version first');
+    return;
+  }
+  const name = skill;
+  const data = await SharedBrain.contribution(name, local.get(name));
+  if (
+    sharedUpdates.some(
+      (row) =>
+        row.skill === name && row.weights.every((x, i) => x === Number(local.get(name)[i].toFixed(6))),
+    )
+  ) {
+    $('#syncResult').textContent = 'This version of ' + name + ' is already included in the main brain.';
+    $('#useMain').hidden = false;
+    showDialog('syncInfo', 'Already shared');
+    return;
+  }
+  $('#summary').textContent =
+    name + ' · ' + Motor.size + ' motors · Two poses. Only the saved weights and skill name are shared.';
+  $('#filename').value = data.filename;
+  $('#payload').value = data.text;
+  $('#github').href = data.url;
+  $('#download').href = 'data:application/json;charset=utf-8,' + encodeURIComponent(data.text);
+  $('#download').download = data.filename.split('/').pop();
+  $('#copy').textContent = 'Copy weights';
+  showDialog('publish', 'Contribute to main');
+}
+function wire() {
+  $('#worldView').onclick = () => setView(0);
+  $('#brainView').onclick = () => setView(1);
+  $('#play').onclick = () => playback(!playing || editing);
+  $('#restart').onclick = () => {
+    scrub(0);
+    playback(true);
+  };
+  $('#phase').oninput = (e) => scrub(e.target.value / 100);
+  for (const button of all('[data-zoom]'))
+    button.onclick = () => scene.zoom(Number(button.dataset.zoom));
+  $('#skill').onchange = (e) => changeSkill(e.target.value);
+  $('#part').replaceChildren(...Motor.groups.map((name, i) => new Option(name, i)));
+  $('#part').onchange = (e) => select(Number(e.target.value));
+  all('#poses button').forEach((b, i) => (b.onclick = () => setPose(i)));
+  all('[data-mode]').forEach((b) => (b.onclick = () => chooseMode(b.dataset.mode)));
+  $('#neutral').onclick = () => {
+    goal().fill(0, pose * Motor.size, (pose + 1) * Motor.size);
+    setPose(pose);
+    resetMetrics();
+  };
+  $('#train').onclick = start;
+  $('#undo').onclick = () => {
+    if (undo.previous) local.set(undo.name, undo.previous);
+    else local.delete(undo.name);
+    goals.delete(undo.name);
+    refreshBank();
+    changeSkill(undo.name);
+    undo = null;
+    $('#undo').disabled = true;
+    save();
+  };
+  $('#task').onchange = () => {
+    $('#objective').textContent = {
+      lift: 'Earn more for reaching high with both arms together.',
+      squat: 'Bend both knees and hips equally, then straighten.',
+      step: 'Lift opposite knees in successive poses.',
+      bow: 'Lean forward from a neutral starting pose.',
+    }[$('#task').value];
+    resetMetrics();
+  };
+  $('#task').onchange();
+  $('#add').onclick = () => {
+    $('#name').value = '';
+    showDialog('newSkill', 'Create a skill');
+    $('#name').focus();
+  };
+  $('#name').oninput = (e) => e.target.setCustomValidity('');
+  $('#newSkill').onsubmit = (e) => {
+    e.preventDefault();
+    const name = $('#name').value.trim();
+    if (!Motor.validName(name) || [...bank.keys()].some((k) => k.toLowerCase() === name.toLowerCase())) {
+      $('#name').setCustomValidity('Choose a unique skill name starting with a letter.');
+      $('#name').reportValidity();
+      return;
+    }
+    local.set(name, Motor.blank());
+    save();
+    refreshBank();
+    changeSkill(name);
+    chooseMode('teach');
+    setPose(0);
+    $('#modal').close();
+  };
+  $('#help').onclick = () => showDialog('guide', 'Training guide');
+  $('#close').onclick = () => $('#modal').close();
+  $('#share').onclick = share;
+  $('#copy').onclick = async () => {
+    try {
+      await navigator.clipboard.writeText($('#payload').value);
+      $('#copy').textContent = 'Copied';
+    } catch {
+      $('#payload').select();
+      $('#copy').textContent = 'Select & copy';
+    }
+  };
+  $('#sync').onclick = () => sync(true);
+  $('#useMain').onclick = () => {
+    undo = { name: skill, previous: local.get(skill) };
+    $('#undo').disabled = false;
+    local.delete(skill);
+    goals.delete(skill);
+    save();
+    refreshBank();
+    changeSkill(skill);
+    $('#modal').close();
+  };
+  document.addEventListener('keydown', (e) => {
+    if (e.repeat || $('#modal').open || e.target.matches('select,button,input,textarea,a')) return;
+    if (e.code === 'Space') {
+      e.preventDefault();
+      $('#play').click();
+    }
+  });
+  reduced.onchange = () => playback(!reduced.matches);
+}
+async function init() {
+  try {
+    const [rig, seed] = await Promise.all([
+      createWorld($('#world'), $('#overlay'), select),
+      fetch('brain/seed.json').then((r) => r.json()),
+    ]);
+    scene = rig;
+    main = SharedBrain.average(seed);
+    restore();
+    wire();
+    refreshBank();
+    changeSkill('Wave');
+    $('#train').disabled = false;
+    $('#loading').hidden = true;
+    requestAnimationFrame(frame);
+    sync(false);
+  } catch (error) {
+    console.error(error);
+    $('#loading').textContent =
+      'Unable to load the 3D world. Enable WebGL 2 and reload, or open Anatomy for the 2D simulator.';
+    $('#state').textContent = 'Unavailable';
+  }
+}
+init();

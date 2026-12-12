@@ -1,7 +1,7 @@
 Synapse 3D model
 
 The Blender source and web model use the CC0 MakeHuman base mesh, adult targets,
-rig and weights. The upper body was adapted, surfaced, rigged and animated in
+rig and weights. The full body and upper body were adapted, surfaced, rigged and animated in
 Blender for Synapse.
 https://github.com/makehumancommunity/mpfb2/tree/3dd4b202ab5c2f1ac47e391d89302e0258ca3803/src/mpfb/data
 https://static.makehumancommunity.org/mpfb/faq/can_i_sell_models.html
