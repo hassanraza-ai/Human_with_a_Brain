@@ -81,7 +81,7 @@ async function createWorld(canvas, overlay, select) {
     world.add(patch);
     return patch;
   }
-  shadow(1.46, 0.74);
+  const shade = shadow(1.46, 0.74);
   const feet = ['R', 'L'].map((side) => {
     const bone = bones['foot' + side];
     const probes = [-0.03, 0.07, 0.177].map((z) =>
@@ -89,7 +89,7 @@ async function createWorld(canvas, overlay, select) {
     );
     return { bone, probes, patch: shadow(0.23, 0.49) };
   });
-  function pose(values) {
+  function pose(values, root) {
     transforms.forEach(({ object, rest }) => object.quaternion.copy(rest));
     for (const [side, sign, a, b] of [
       ['R', -1, 0, 8],
@@ -101,9 +101,7 @@ async function createWorld(canvas, overlay, select) {
         grip = values[a + 3];
       rotate('upperarm01' + side, 'x', -reach * 1.55);
       rotate('upperarm01' + side, 'z', sign * (-0.57 + 2.3 * lift));
-      rotate('lowerarm01' + side, 'z', sign * 0.59 * bend);
       rotate('lowerarm01' + side, 'x', 0.47 - bend * 2.12);
-      rotate('wrist' + side, 'y', -sign * 0.3 * bend);
       for (let digit = 1; digit <= 5; digit++) {
         for (let joint = 1; joint <= 3; joint++) {
           const name = 'finger' + digit + '-' + joint + side;
@@ -115,34 +113,33 @@ async function createWorld(canvas, overlay, select) {
       rotate('lowerleg01' + side, 'x', values[b + 1] * 2.06);
       rotate('foot' + side, 'x', -values[b + 2] * 0.76);
     }
-    rotate('spine04', 'x', values[14] * 0.62);
-    rotate('spine02', 'x', values[14] * 0.56);
-    rotate('neck01', 'y', values[15] * 0.46);
-    rotate('head', 'y', values[15] * 0.73);
-    rotate('head', 'x', values[16] * 0.64);
+    rotate('spine04', 'x', values[14] * 1.18);
+    rotate('neck01', 'y', values[15] * 1.19);
+    rotate('neck01', 'x', values[16] * 0.64);
     rotate('jaw', 'x', values[17] * 0.19);
-    human.position.y = 0;
+    human.quaternion.set(root[4], root[5], root[6], root[3]);
+    human.position
+      .set(root[0], root[1], root[2])
+      .sub(new T.Vector3(0, 0.1, 0).applyQuaternion(human.quaternion));
     human.updateMatrixWorld(true);
-    let lowest = Infinity;
+    shade.position.set(root[0], floor + 0.001, root[2]);
     for (const { bone, probes, patch } of feet) {
       const points = probes.map((p) => p.clone().applyMatrix4(bone.matrixWorld));
       patch.position.x = points[1].x;
       patch.position.z = points[1].z;
-      patch.userData.low = Math.min(...points.map((p) => p.y));
-      lowest = Math.min(lowest, patch.userData.low);
+      const low = Math.min(...points.map((p) => p.y));
+      patch.material.opacity = Math.exp(-9 * Math.max(0, low - floor));
     }
-    human.position.y = floor - lowest;
-    for (const { patch } of feet) patch.material.opacity = Math.exp(-9 * (patch.userData.low - lowest));
-    human.updateMatrixWorld(true);
   }
 
   // Spread actual units across sampled vertices of the MRI surface.
   const locations = [];
-  function location(i) {
+  function location(i, anchor) {
     if (!locations[i]) {
       const p = shell[(i * 2381 + 211) % shell.length].clone();
       p.lerp(center, 0.09);
-      locations.push(p);
+      if (anchor !== undefined) p.lerp(locations[anchor], 0.79);
+      locations[i] = p;
     }
     return locations[i];
   }
@@ -174,10 +171,12 @@ async function createWorld(canvas, overlay, select) {
     camera.updateProjectionMatrix();
     dirty = true;
   }
-  function frame() {
+  function frame(root) {
     const [yaw, pitch, zoom] = views[mode];
     const radius = mode ? Math.max(0.37, 0.397 / camera.aspect) : Math.max(4.12, 2.76 / camera.aspect);
-    const target = mode ? center : new T.Vector3(0, 0.018, 0);
+    const target = mode
+      ? center
+      : new T.Vector3(root[0], 0.018 + Math.min(0, root[1] + 0.24) * 0.72, root[2]);
     camera.position
       .set(Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), Math.cos(yaw) * Math.cos(pitch))
       .multiplyScalar(radius / zoom)
@@ -193,24 +192,57 @@ async function createWorld(canvas, overlay, select) {
     nodes = [];
     links = [];
     const { skill, bank, phase, values, signals } = state;
-    function node(label, level, color) {
-      const p = location(nodes.length).clone();
+    function node(label, level, color, anchor) {
+      const p = location(nodes.length, anchor).clone();
       if (!mode) p.applyMatrix4(cortex[0].matrixWorld);
-      const n = { ...project(p), index: nodes.length, label, level, color };
+      const n = { ...project(p), index: nodes.length, label, level, color, anchor };
       nodes.push(n);
       return n;
     }
-    const motors = signals.target.map((x, i) => node(Motor.jointName(i), x, '#ffc071'));
-    values.forEach((x, i) => {
-      const sense = node('Feedback · ' + Motor.jointName(i), x, '#b598ff');
-      links.push([sense, motors[i], -1]);
+    const motors = signals.target.map((x, i) => node('Target · ' + Motor.jointName(i), x, '#ffc071'));
+    state.drives.forEach((drive, i) => {
+      const joint = Motor.jointName(i);
+      const inputs = ['Error', 'Braking', 'Load', 'Balance'].map((name, j) =>
+        j === 3 && i !== 10 && i !== 13
+          ? null
+          : node(name + ' · ' + joint, drive.inputs[j], '#b598ff', i),
+      );
+      const actual = node('Angle · ' + joint, values[i], '#b598ff', i);
+      links.push([motors[i], inputs[0], state.gains[i]], [actual, inputs[0], -state.gains[i]]);
+      const output = node('Motor · ' + joint, drive.output, '#ffab52', i);
+      drive.units.forEach((h, k) => {
+        const neuron = node(
+          'Unit ' + (k + 1) + ' · ' + joint,
+          h,
+          drive.silenced[k] ? '#eb6385' : '#6ff2ca',
+          i,
+        );
+        neuron.control = { drive, k };
+        inputs.forEach((input, j) => {
+          if (input) links.push([input, neuron, state.network.hidden[k][j]]);
+        });
+        links.push([neuron, output, state.network.readout[k]]);
+      });
     });
+    if (!mode) {
+      // At head scale, show the activity of the motor population.
+      for (const n of nodes) {
+        if (!n.control) continue;
+        ctx.fillStyle = n.color;
+        ctx.globalAlpha = 0.28 + 0.72 * Math.abs(n.level);
+        ctx.beginPath();
+        ctx.arc(n.x, n.y, 0.9 + Math.abs(n.level), 0, 7);
+        ctx.fill();
+      }
+      ctx.globalAlpha = 1;
+      return;
+    }
     const timing = [node('Pose A', 1 - phase, '#55deff'), node('Pose B', phase, '#55deff')];
     let index = 0;
     for (const [name, weights] of bank) {
       const input = node(name, Number(name === skill), '#55deff');
       for (let k = 0; k < 2; k++) {
-        const gate = node(name + ' · ' + (k ? 'B' : 'A'), signals.gates[index++], '#6ff2ca');
+        const gate = node(name + ' · ' + (k ? 'B' : 'A'), signals.gates[index++], '#51bfff');
         links.push([input, gate, 1], [timing[k], gate, 1]);
         motors.forEach((m, j) => {
           const weight = weights[k * Motor.size + j];
@@ -218,12 +250,21 @@ async function createWorld(canvas, overlay, select) {
         });
       }
     }
-    const chosen = nodes[hover] || nodes[focus];
+    const chosen = nodes[focus] || (selectedLink ? null : nodes[hover]);
+    const control = nodes[focus]?.control;
+    const toggle = document.querySelector('#silence');
+    toggle.hidden = !control;
+    if (control) {
+      toggle.textContent = control.drive.silenced[control.k] ? 'Enable neuron' : 'Silence neuron';
+      toggle.onclick = () => {
+        control.drive.silenced[control.k] ^= 1;
+      };
+    }
     const edge =
       selectedLink && !chosen
         ? links.find(([a, b]) => a.index === selectedLink[0] && b.index === selectedLink[1])
         : null;
-    const scale = mode ? Math.min(1, width / 550) : 0.165;
+    const scale = Math.max(0.65, Math.min(1, width / 550));
     ctx.lineCap = 'round';
     for (const [source, dest, w] of links) {
       const relevant = edge
@@ -232,15 +273,15 @@ async function createWorld(canvas, overlay, select) {
       const magnitude = Math.abs(w);
       const power = Math.abs(source.level * w);
       ctx.strokeStyle = w > 0 ? '#46e7ff' : '#ff82ad';
-      ctx.lineWidth = scale * (0.48 + magnitude * 1.95);
+      ctx.lineWidth = scale * (0.32 + Math.min(2.4, magnitude) * (chosen || edge ? 2 : 1.25));
       ctx.globalAlpha = relevant
-        ? Math.min(0.97, 0.15 + 0.12 * magnitude + 0.47 * power + (chosen ? 0.44 : 0))
-        : 0.04;
+        ? Math.min(0.97, 0.09 + 0.1 * magnitude + 0.45 * power + (chosen || edge ? 0.52 : 0))
+        : 0.022;
       ctx.beginPath();
       ctx.moveTo(source.x, source.y);
       ctx.lineTo(dest.x, dest.y);
       ctx.stroke();
-      if (mode && relevant && power > 0.05) {
+      if (relevant && power > 0.08 && !state.reduced) {
         const t = (state.time * 0.85 + source.index * 0.16) % 1;
         ctx.fillStyle = '#fff';
         ctx.beginPath();
@@ -252,14 +293,20 @@ async function createWorld(canvas, overlay, select) {
       ctx.globalAlpha = chosen && n !== chosen ? 0.52 : 1;
       ctx.fillStyle = n.color;
       ctx.shadowColor = n.color;
-      ctx.shadowBlur = mode ? 11 : 2;
+      ctx.shadowBlur = n === chosen ? 10 : 0;
       ctx.beginPath();
-      ctx.arc(n.x, n.y, scale * (n === chosen ? 9 : 4.3 + Math.abs(n.level) * 3), 0, 7);
+      ctx.arc(
+        n.x,
+        n.y,
+        scale * (n === chosen ? 7 : (n.control ? 2.2 : 3.8) + Math.abs(n.level) * 2),
+        0,
+        7,
+      );
       ctx.fill();
       ctx.shadowBlur = 0;
       ctx.fillStyle = '#fff';
       ctx.beginPath();
-      ctx.arc(n.x, n.y, scale * 1.9, 0, 7);
+      ctx.arc(n.x, n.y, scale * (n.control ? 0.82 : 1.65), 0, 7);
       ctx.fill();
     }
     ctx.globalAlpha = 1;
@@ -276,17 +323,22 @@ async function createWorld(canvas, overlay, select) {
           '  ·  ' +
           chosen.level.toFixed(2) +
           (peak ? '  ·  Strongest weight ' + peak[2].toFixed(2) : '')
-        : nodes.length + ' neurons  ·  ' + links.length + ' connections  ·  Tap to inspect';
+        : nodes.length + ' nodes  ·  ' + links.length + ' connections  ·  Tap to inspect';
     }
   }
-  let lastPose = [];
+  let lastPose = [],
+    lastRoot = [];
   function draw(state) {
-    if (dirty) frame();
-    if (!mode && state.values.some((v, i) => v !== lastPose[i])) {
-      pose(state.values);
+    if (
+      !mode &&
+      (state.values.some((v, i) => v !== lastPose[i]) || state.root.some((v, i) => v !== lastRoot[i]))
+    ) {
+      pose(state.values, state.root);
+      lastRoot = state.root.slice();
       lastPose = state.values.slice();
       dirty = true;
     }
+    if (dirty) frame(state.root);
     if (dirty) renderer.render(mode ? brain : world, camera);
     ctx.clearRect(0, 0, width, height);
     graph(state);
@@ -294,7 +346,7 @@ async function createWorld(canvas, overlay, select) {
   }
   function pick(x, y) {
     let closest = -1,
-      distance = 18;
+      distance = 7;
     for (const n of nodes) {
       const d = Math.hypot(n.x - x, n.y - y);
       if (d < distance) {
@@ -305,7 +357,7 @@ async function createWorld(canvas, overlay, select) {
     return closest;
   }
   function pickLink(x, y) {
-    let distance = 8,
+    let distance = 4,
       pair;
     for (const [a, b] of links) {
       const dx = b.x - a.x,
@@ -323,7 +375,8 @@ async function createWorld(canvas, overlay, select) {
     if (mode) {
       focus = pick(x, y);
       selectedLink = focus < 0 ? pickLink(x, y) : null;
-      if (focus >= 0 && focus < Motor.size) select(Motor.groupOf(focus));
+      const motor = nodes[focus]?.anchor ?? focus;
+      if (motor >= 0 && motor < Motor.size) select(Motor.groupOf(motor));
       return;
     }
     const head = project(center.clone().applyMatrix4(cortex[0].matrixWorld));
@@ -349,6 +402,22 @@ async function createWorld(canvas, overlay, select) {
     );
     if (group !== undefined) select(group);
   }
+  canvas.onkeydown = (event) => {
+    if (!mode || !['ArrowLeft', 'ArrowRight', 'Escape'].includes(event.key)) return;
+    event.preventDefault();
+    selectedLink = null;
+    hover = -1;
+    if (event.key === 'Escape') {
+      focus = -1;
+      return;
+    }
+    const units = nodes.filter((n) => n.control);
+    if (!units.length) return;
+    const current = units.findIndex((n) => n.index === focus);
+    const next =
+      current < 0 ? 0 : (current + (event.key === 'ArrowLeft' ? -1 : 1) + units.length) % units.length;
+    focus = units[next].index;
+  };
   canvas.onpointerdown = (e) => {
     if (!e.isPrimary) return;
     drag = { x: e.clientX, y: e.clientY, moved: false };
@@ -374,12 +443,20 @@ async function createWorld(canvas, overlay, select) {
   };
   canvas.onlostpointercapture = () => (drag = null);
   canvas.onpointerleave = () => (hover = -1);
+  wheelZoom(canvas, (factor) => {
+    views[mode][2] = Motor.clamp(views[mode][2] * factor, 0.65, 2.6);
+    dirty = true;
+  });
   new ResizeObserver(resize).observe(canvas);
   resize();
   return {
     draw,
+    get magnification() {
+      return views[mode][2];
+    },
     view(id) {
       mode = id;
+      document.querySelector('#silence').hidden = true;
       focus = hover = -1;
       selectedLink = null;
       dirty = true;

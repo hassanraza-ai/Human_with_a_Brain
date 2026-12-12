@@ -1,0 +1,101 @@
+<mujoco model="Synapse">
+  <compiler angle="radian" autolimits="true"/>
+  <option timestep="0.004166666666666667" gravity="0 -9.81 0" integrator="implicitfast" iterations="20" cone="elliptic"/>
+  <default>
+    <joint type="hinge" damping="1" armature="0.03" solreflimit="0.009 1"/>
+    <geom type="capsule" friction="0.95 0.01 0.001" solref="0.01 1" solimp=".95 .99 .001" condim="3"/>
+  </default>
+  <worldbody>
+    <geom name="floor" type="plane" pos="0 -.822 0" zaxis="0 1 0" size="0 0 .1"/>
+    <body name="pelvis" pos="0 .1 0">
+      <freejoint/>
+      <geom fromto="-.082 .005 0 .082 .005 0" size=".09" mass="11"/>
+      <body name="trunk" pos="0 .093 -.029">
+        <joint name="bow" axis="1 0 0" range="-.45 1.15" armature=".25" damping="5"/>
+        <geom fromto="0 .045 .021 0 .29 .034" size=".105" mass="18"/>
+        <geom fromto="-.115 .32 .03 .115 .32 .03" size=".082" mass="10"/>
+        <body name="head" pos="0 .4724 .0405">
+          <joint name="turn" axis="0 1 0" range="-1.24 1.24"/>
+          <joint name="nod" axis="1 0 0" range="-.7 .7"/>
+          <geom fromto="0 .105 .036 0 .161 .036" size=".086" mass="4.5"/>
+          <body name="mandible" pos="0 .105 .047">
+            <joint name="jaw" axis="1 0 0" range="0 .2" armature=".006" damping=".1"/>
+            <geom fromto="0 -.04 .035 0 -.063 .064" size=".025" mass=".16" contype="2" conaffinity="0"/>
+          </body>
+        </body>
+        <body name="armR" pos="-0.1865 .3678 .0468">
+          <joint name="reachR" axis="-1 0 0" range="-.86 1.63"/>
+          <joint name="liftR" axis="0 0 -1" ref=".57" range="-.04 2.35"/>
+          <geom fromto="0 0 0 -0.1657 -.1899 -.0022" size=".047" mass="2.25"/>
+          <body name="forearmR" pos="-0.1657 -.1899 -.0022">
+            <joint name="elbowR" axis="-1 0 0" ref=".47" range="-.035 2.19"/>
+            <geom fromto="0 0 0 -0.1346 -.1287 .192" size=".039" mass="1.35"/>
+            <geom fromto="-0.1346 -.1287 .192 -0.1828 -.1821 .2785" size=".031" mass=".38"/>
+            <body name="handR" pos="-0.1828 -.1821 .2785">
+              <joint name="gripR" axis="0 0.55 0.835" range="0 1" armature=".008" damping=".12"/>
+              <geom fromto="0 0 0 -0.01 -.068 .054" size=".022" mass=".13"/>
+            </body>
+          </body>
+        </body>
+        <body name="armL" pos="0.1865 .3678 .0468">
+          <joint name="reachL" axis="-1 0 0" range="-.86 1.63"/>
+          <joint name="liftL" axis="0 0 1" ref=".57" range="-.04 2.35"/>
+          <geom fromto="0 0 0 0.1657 -.1899 -.0022" size=".047" mass="2.25"/>
+          <body name="forearmL" pos="0.1657 -.1899 -.0022">
+            <joint name="elbowL" axis="-1 0 0" ref=".47" range="-.035 2.19"/>
+            <geom fromto="0 0 0 0.1346 -.1287 .192" size=".039" mass="1.35"/>
+            <geom fromto="0.1346 -.1287 .192 0.1828 -.1821 .2785" size=".031" mass=".38"/>
+            <body name="handL" pos="0.1828 -.1821 .2785">
+              <joint name="gripL" axis="0 -0.55 -0.835" range="0 1" armature=".008" damping=".12"/>
+              <geom fromto="0 0 0 0.01 -.068 .054" size=".022" mass=".13"/>
+            </body>
+          </body>
+        </body>
+      </body>
+      <body name="thighR" pos="-0.1085 .0003 -.0076">
+        <joint name="hipR" axis="-1 0 0" range="-.56 1.45" armature=".16" damping="3"/>
+        <geom fromto="0 0 0 -0.0428 -.4139 .0345" size=".064" mass="7.4"/>
+        <body name="shinR" pos="-0.0428 -.4139 .0345">
+          <joint name="kneeR" axis="1 0 0" range="-.035 2.12" armature=".14" damping="2"/>
+          <geom fromto="0 0 0 -0.0465 -.4336 -.0117" size=".047" mass="3.65"/>
+          <body name="footR" pos="-0.0465 -.4336 -.0117">
+            <joint name="ankleR" axis="-1 0 0" range="-.62 .75" armature=".085" damping="1.6"/>
+            <geom name="soleR" type="box" pos="0 -.0398 .055" size=".056 .035 .124" mass="1.07" condim="4"/>
+          </body>
+        </body>
+      </body>
+      <body name="thighL" pos="0.1085 .0003 -.0076">
+        <joint name="hipL" axis="-1 0 0" range="-.56 1.45" armature=".16" damping="3"/>
+        <geom fromto="0 0 0 0.0428 -.4139 .0345" size=".064" mass="7.4"/>
+        <body name="shinL" pos="0.0428 -.4139 .0345">
+          <joint name="kneeL" axis="1 0 0" range="-.035 2.12" armature=".14" damping="2"/>
+          <geom fromto="0 0 0 0.0465 -.4336 -.0117" size=".047" mass="3.65"/>
+          <body name="footL" pos="0.0465 -.4336 -.0117">
+            <joint name="ankleL" axis="-1 0 0" range="-.62 .75" armature=".085" damping="1.6"/>
+            <geom name="soleL" type="box" pos="0 -.0398 .055" size=".056 .035 .124" mass="1.07" condim="4"/>
+          </body>
+        </body>
+      </body>
+    </body>
+  </worldbody>
+  <actuator>
+    <motor joint="liftR" ctrlrange="-90 90"/>
+    <motor joint="reachR" ctrlrange="-78 78"/>
+    <motor joint="elbowR" ctrlrange="-58 58"/>
+    <motor joint="gripR" ctrlrange="-2.6 2.6"/>
+    <motor joint="liftL" ctrlrange="-90 90"/>
+    <motor joint="reachL" ctrlrange="-78 78"/>
+    <motor joint="elbowL" ctrlrange="-58 58"/>
+    <motor joint="gripL" ctrlrange="-2.6 2.6"/>
+    <motor joint="hipR" ctrlrange="-230 230"/>
+    <motor joint="kneeR" ctrlrange="-220 220"/>
+    <motor joint="ankleR" ctrlrange="-130 130"/>
+    <motor joint="hipL" ctrlrange="-230 230"/>
+    <motor joint="kneeL" ctrlrange="-220 220"/>
+    <motor joint="ankleL" ctrlrange="-130 130"/>
+    <motor joint="bow" ctrlrange="-240 240"/>
+    <motor joint="turn" ctrlrange="-28 28"/>
+    <motor joint="nod" ctrlrange="-35 35"/>
+    <motor joint="jaw" ctrlrange="-1.5 1.5"/>
+  </actuator>
+</mujoco>

@@ -40,7 +40,7 @@ const Motor = (() => {
       record.weights.every((w, i) => Number.isFinite(w) && w === bound(w, i))
     );
   }
-  function forward(bank, skill, phase, sensed) {
+  function forward(bank, skill, phase) {
     const gates = [];
     const sums = Array(size).fill(0);
     for (const [name, weights] of bank) {
@@ -52,8 +52,7 @@ const Motor = (() => {
       }
     }
     const target = sums.map((x) => Math.tanh(x));
-    const command = target.map((v, j) => v - sensed[j]);
-    return { gates, target, command };
+    return { gates, target };
   }
   function distance(a, b) {
     return a.reduce((sum, v, i) => sum + (v - b[i]) ** 2, 0) / a.length;
@@ -63,8 +62,7 @@ const Motor = (() => {
     return 1 - Math.sqrt(distance(decode(weights), goal));
   }
   // Maximize a task-specific return without supplying target joint angles.
-  function reward(w, task) {
-    const pose = decode(w);
+  function reward({ pose, penalty }, task) {
     const a = pose.slice(0, size),
       b = pose.slice(size);
     const effort = pose.reduce((s, x) => s + x * x, 0) / pose.length;
@@ -83,7 +81,7 @@ const Motor = (() => {
         0.26 * (a[8] + a[9] + b[11] + b[12]) - 0.18 * (a[12] + b[9] + Math.abs(a[11]) + Math.abs(b[8]));
     if (task === 'bow')
       score = 0.8 * b[14] + 0.2 * b[16] - 0.45 * Math.abs(a[14]) - 0.2 * Math.abs(b[15]);
-    return score - 0.38 * effort;
+    return score - 0.38 * effort - penalty;
   }
   // Two-step episodes. Paired positive/negative action perturbations estimate
   // the policy gradient from scalar rewards with a shared noise baseline.
@@ -102,7 +100,7 @@ const Motor = (() => {
     const next = weights.map((w, i) => bound(w + 0.32 * gradient[i], i));
     return score(next) > score(weights) ? next : weights;
   }
-  function train(mode, start, goal, task, reference) {
+  function train(mode, start, goal, task, reference, episode) {
     const archive = reference.map(decode);
     const novelty = (w) => {
       const pose = decode(w);
@@ -111,19 +109,37 @@ const Motor = (() => {
       return Math.sqrt(difference) + 0.25 * Math.sqrt(motion) - 0.35 * distance(pose, blank());
     };
     const score =
-      mode === 'teach' ? (w) => fit(w, goal) : mode === 'reward' ? (w) => reward(w, task) : novelty;
+      mode === 'teach'
+        ? (w) => fit(w, goal)
+        : mode === 'reward'
+          ? (w) => reward(episode(w), task)
+          : novelty;
     let weights = start.slice();
     let step = 0;
     const initial = score(weights);
+    let best = initial;
     function advance() {
       if (mode === 'teach') {
         weights = weights.map((w, i) => {
           const y = Math.tanh(w);
           return bound(w + 0.27 * (goal[i] - y) * (1 - y * y), i);
         });
+      } else if (mode === 'reward') {
+        // A pair of opposite policy perturbations. Evaluate both from an
+        // identical free-standing state in the physics simulator.
+        const noise = weights.map((_, i) => (Math.random() - 0.5) * 0.32 * (1 - step / 80));
+        const base = weights;
+        for (const sign of [-1, 1]) {
+          const candidate = base.map((x, i) => bound(x + sign * noise[i], i));
+          const value = score(candidate);
+          if (value > best) {
+            best = value;
+            weights = candidate;
+          }
+        }
       } else weights = improve(weights, score);
       step++;
-      return { step, initial, score: score(weights), weights };
+      return { step, initial, score: mode === 'reward' ? best : score(weights), weights };
     }
     return advance;
   }

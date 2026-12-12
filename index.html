@@ -12,6 +12,7 @@
 <script defer src="motor.js"></script>
 <script defer src="shared.js"></script>
 <script defer src="world.js"></script>
+<script defer src="physics.js"></script>
 <script defer src="studio.js"></script>
   <script defer src="./analytics-consent.js"></script>
 </head>
@@ -31,20 +32,31 @@
 </header>
 <main>
  <section id="scene" aria-label="3D training world">
-  <canvas id="world" aria-label="Drag to rotate. Select a limb to edit its movement or the head to inspect the brain."></canvas>
+  <canvas id="world" tabindex="0" aria-label="Drag to rotate. Scroll to zoom. Use left and right arrows in Brain to inspect motor neurons. Select a limb to edit its movement or the head to inspect the brain."></canvas>
   <canvas id="overlay" aria-hidden="true"></canvas>
   <div class="sceneTitle">
     <div class="live"><b></b><span id="state">Loading model</span></div>
     <h1 id="title">Wave</h1>
-    <p id="readout">Drag to orbit · Select a body part</p>
+    <p id="readout">Drag to orbit · Scroll to zoom</p>
   </div>
+  <div id="physical">
+    <dl>
+      <dt>Torque</dt><dd id="torque">—</dd>
+      <dt>Pelvis</dt><dd id="height">—</dd>
+      <dt>Contacts</dt><dd id="contacts">—</dd>
+    </dl>
+    <button id="push" title="Apply a forward force to the torso">Push</button>
+    <button id="motors" aria-pressed="true">Motors on</button>
+    <button id="stand" hidden>Reset body</button>
+  </div>
+  <button id="silence" hidden>Silence neuron</button>
   <div id="zoom">
     <button title="Zoom in" aria-label="Zoom in" data-zoom=".2">+</button>
     <button title="Zoom out" aria-label="Zoom out" data-zoom="-.2">−</button>
     <button title="Reset camera" aria-label="Reset camera" data-zoom="0"><i data-icon="fit"></i></button>
   </div>
   <div id="legend" hidden><span>Positive</span><span>Negative</span>Width shows weight strength</div>
-  <div id="loading">Loading human rig…</div>
+  <div id="loading">Loading body and physics…</div>
   <div class="transport">
     <button id="play" aria-label="Pause" title="Play or pause"></button>
     <button id="restart" aria-label="Restart motion" title="Restart motion"><i data-icon="reset"></i></button>
@@ -69,7 +81,7 @@
    <div id="joints"></div>
   </div>
   <div id="reward" hidden>
-   <p>Reinforcement learning tries small changes and keeps the ones that earn higher rewards.</p>
+   <p>Test changes in the simulator. Keep moves that score higher on the goal while staying upright.</p>
    <label for="task">Reward goal</label>
    <select id="task"><option value="lift">Raise both arms</option><option value="squat">Squat symmetrically</option><option value="step">Alternate knees</option><option value="bow">Bow forward</option></select>
    <p id="objective"></p>
@@ -87,11 +99,11 @@
 <dialog id="modal">
  <div class="heading"><h2 id="dialogTitle"></h2><button aria-label="Close" id="close">×</button></div>
  <article id="guide" hidden>
-  <p><strong>World</strong> lets you rotate the character, select a joint group and scrub the motion from A to B. Choose New skill to start with a relaxed pose.</p>
-  <p><strong>Teach</strong> fits the model to both example poses. Editing a slider previews your target. Train skill saves learned weights in this browser. Play runs the learned motion.</p>
-  <p><strong>Reward</strong> optimizes a two-step policy using goal scores. <strong>Explore</strong> rewards novelty without a teacher. Undo restores the previous training run.</p>
-  <p><strong>Brain</strong> shows blue skill and timing inputs, green hidden units, gold motor targets and violet joint feedback. Select a node for its current value or a connection for its exact weight. Cyan links are positive and pink links are negative. Thicker lines mean larger absolute weights.</p>
-  <p>This is a simplified joint controller with 18 motor channels. The motion uses joint limits and foot contact estimates. The graph uses the shape of a cerebral cortex for visualization.</p>
+  <p><strong>World</strong> lets you rotate the character, select a joint group and scrub the motion from A to B. Scroll to zoom. Push applies 105 N to the torso for 0.12 seconds. Switch motors off to see gravity take over. Restart resets the body, motors and silenced units.</p>
+  <p><strong>Teach</strong> fits the model to both example poses. Sliders give the controller a target to hold. Joint limits and balance affect the result. Pose match scores the learned targets. Train skill saves learned weights in this browser. Play runs the learned motion.</p>
+  <p><strong>Reward</strong> tests two variations per step in separate physics trials, scoring the joint angles reached and penalizing loss of balance. <strong>Explore</strong> rewards novelty without a teacher. Undo restores the previous training run.</p>
+  <p><strong>Brain</strong> shows blue skill and timing inputs, green motor neurons, violet feedback and gold targets and motor outputs. Click a green motor neuron or focus the canvas and use the left and right arrows to silence it or turn it back on. Select a node for its current value or a connection for its exact weight. Cyan links are positive and pink links are negative. Thicker lines mean larger absolute weights.</p>
+  <p>MuJoCo simulates gravity, friction and collisions at 240 steps per simulated second. Each of 18 motors uses 16 hidden neurons with shared weights to turn angle error, braking, load and ankle balance into torque. The display sums absolute torques and counts contact points. Anatomy, neural layout and timing are simplified for teaching.</p>
   <p><strong>Contribute</strong> proposes a skill on GitHub. Sync loads the average of merged weights for each skill. Local versions stay active until you choose the shared version.</p>
   <a href="human.blend" download>Download Blender source</a> · <a href="CREDITS.txt">Credits</a>
  </article>

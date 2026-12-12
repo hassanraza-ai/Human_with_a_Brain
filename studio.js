@@ -51,7 +51,9 @@ let playing = !reduced.matches,
   syncing = false;
 let steps = 0,
   saving = true;
-const values = Array(Motor.size).fill(0);
+let body,
+  accumulator = 0,
+  holding = false;
 function message(text) {
   $('#notice').textContent = text;
 }
@@ -98,6 +100,7 @@ function fill(input) {
 }
 function playback(value) {
   playing = value;
+  holding = false;
   if (value) editing = false;
   $('#state').textContent = run ? 'Training' : editing ? 'Pose preview' : value ? 'Running' : 'Paused';
   $('#play').innerHTML = icon(value ? 'pause' : 'play');
@@ -108,6 +111,8 @@ function scrub(p) {
   direction = p === 1 ? -1 : 1;
   editing = false;
   playback(false);
+  holding = true;
+  $('#state').textContent = 'Holding phase';
 }
 function setPose(index) {
   pose = index;
@@ -157,7 +162,18 @@ function resetMetrics() {
   $('#progress').value = 0;
   $('#score').textContent = '—';
 }
+function motors(value) {
+  body.enable(value);
+  $('#motors').textContent = value ? 'Motors on' : 'Motors off';
+  $('#motors').setAttribute('aria-pressed', value);
+}
+function resetBody() {
+  body.reset();
+  motors(true);
+  accumulator = 0;
+}
 function changeSkill(name) {
+  resetBody();
   skill = name;
   $('#skill').value = skill;
   $('#title').textContent = skill;
@@ -199,7 +215,8 @@ function setView(id) {
   $('#worldView').setAttribute('aria-pressed', id === 0);
   $('#brainView').setAttribute('aria-pressed', id === 1);
   $('#legend').hidden = !id;
-  $('#readout').textContent = id ? 'Select a neuron' : 'Drag to orbit · Select a body part';
+  $('#physical').hidden = !!id;
+  $('#readout').textContent = id ? 'Select a neuron' : 'Drag to orbit · Scroll to zoom';
 }
 function busy(lock) {
   for (const field of all('aside button,aside select,aside input,#sync,#share')) {
@@ -212,7 +229,14 @@ function busy(lock) {
 function start() {
   if (run) return finish(true);
   const before = bank.get(skill);
-  const advance = Motor.train(mode, before, goal().slice(), $('#task').value, [...bank.values()]);
+  const advance = Motor.train(
+    mode,
+    before,
+    goal().slice(),
+    $('#task').value,
+    [...bank.values()],
+    body.episode,
+  );
   run = { advance, previous: local.get(skill), last: -Infinity };
   resetMetrics();
   busy(true);
@@ -244,7 +268,10 @@ function finish(stopped) {
 }
 function learn(time) {
   if (!run || time - run.last < 40) return;
-  const count = Math.min(60 - steps, steps ? Math.max(1, Math.floor((time - run.last) / 40)) : 1);
+  const count =
+    mode === 'reward'
+      ? 1
+      : Math.min(60 - steps, steps ? Math.max(1, Math.floor((time - run.last) / 40)) : 1);
   run.last = time;
   let result;
   for (let i = 0; i < count; i++) result = run.advance();
@@ -258,29 +285,56 @@ function learn(time) {
   if (steps === 60) finish(false);
 }
 let previous;
+function commands() {
+  const t = phase * phase * (3 - 2 * phase);
+  const signals = Motor.forward(bank, skill, t);
+  if (editing) {
+    signals.gates.fill(0);
+    signals.target = goal().slice(pose * Motor.size, (pose + 1) * Motor.size);
+  }
+  return { phase: t, signals };
+}
 function frame(now) {
-  const dt = Math.min(0.18, (now - (previous ?? now)) / 1000);
+  const dt = Math.min(0.2, (now - (previous ?? now)) / 1000);
   previous = now;
   if (!$('#modal').open) {
     learn(now);
-    if (playing) {
-      clock += dt * Number($('#speed').value);
-      phase += (direction * dt * Number($('#speed').value)) / 1.28;
-      if (phase >= 1 || phase <= 0) {
-        direction *= -1;
-        phase = Motor.clamp(phase, 0, 1);
+    if (playing || editing || holding) {
+      accumulator += dt * Number($('#speed').value);
+      while (accumulator >= body.stepSize) {
+        accumulator -= body.stepSize;
+        clock += body.stepSize;
+        if (playing) {
+          phase += (direction * body.stepSize) / 1.28;
+          if (phase >= 1 || phase <= 0) {
+            direction *= -1;
+            phase = Motor.clamp(phase, 0, 1);
+          }
+        }
+        body.advance(commands().signals.target);
       }
     }
   }
-  const t = phase * phase * (3 - 2 * phase);
-  const signals = Motor.forward(bank, skill, t, values);
-  for (let i = 0; i < values.length; i++) {
-    if (editing) values[i] = goal()[pose * Motor.size + i];
-    else values[i] += signals.command[i] * (playing ? 1 - Math.exp(-dt * 18) : 1);
-  }
   $('#phase').value = Math.round(100 * phase);
   fill($('#phase'));
-  scene.draw({ skill, bank, phase: t, signals, values, time: reduced.matches ? 0 : clock });
+  const { height, contacts, effort } = body.status();
+  $('#torque').textContent = Math.round(effort) + ' N·m';
+  $('#height').textContent = height.toFixed(2) + ' m';
+  $('#contacts').textContent = contacts;
+  $('#stand').hidden = height > 0.54;
+  const { values, root, drives, network, gains } = body;
+  scene.draw({
+    skill,
+    bank,
+    ...commands(),
+    values,
+    root,
+    drives,
+    network,
+    gains,
+    time: clock,
+    reduced: reduced.matches,
+  });
   requestAnimationFrame(frame);
 }
 async function sync(manual) {
@@ -366,7 +420,16 @@ function wire() {
   $('#worldView').onclick = () => setView(0);
   $('#brainView').onclick = () => setView(1);
   $('#play').onclick = () => playback(!playing || editing);
-  $('#restart').onclick = () => {
+  $('#motors').onclick = () => {
+    motors(!body.enabled);
+    playback(true);
+  };
+  $('#push').onclick = () => {
+    body.push();
+    playback(true);
+  };
+  $('#stand').onclick = $('#restart').onclick = () => {
+    resetBody();
     scrub(0);
     playback(true);
   };
@@ -460,10 +523,12 @@ function wire() {
 }
 async function init() {
   try {
-    const [rig, seed] = await Promise.all([
+    const [simulation, rig, seed] = await Promise.all([
+      loadPhysics(),
       createWorld($('#world'), $('#overlay'), select),
       fetch('brain/seed.json').then((r) => r.json()),
     ]);
+    body = simulation;
     scene = rig;
     main = SharedBrain.average(seed);
     restore();
