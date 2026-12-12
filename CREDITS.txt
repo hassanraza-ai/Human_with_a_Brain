@@ -36,3 +36,8 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
+
+MuJoCo 4.1.0 (physics/mujoco.js and physics/mujoco.wasm)
+https://github.com/google-deepmind/mujoco
+Distributed from @mujoco/mujoco under the Apache License 2.0.
+See physics/LICENSE.

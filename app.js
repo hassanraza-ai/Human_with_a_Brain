@@ -701,6 +701,11 @@ $('#reset').onclick = () => {
   showView(view);
   updateInputs();
 };
+function setZoom(value) {
+  zoom = Math.max(0.8, Math.min(model && view !== 2 ? 2.4 : 1.6, value));
+  drawLayout();
+}
+wheelZoom(stage, (factor) => setZoom(zoom * factor));
 for (const [selector, step] of [
   ['#plus', 0.2],
   ['#minus', -0.2],
@@ -708,8 +713,7 @@ for (const [selector, step] of [
 ]) {
   $(selector).onclick = () => {
     if (!step) model?.reset();
-    zoom = step ? Math.round((zoom + step) * 10) / 10 : 1;
-    drawLayout();
+    setZoom(step ? Math.round((zoom + step) * 10) / 10 : 1);
   };
 }
 $('#audio').hidden = !window.AudioContext;

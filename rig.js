@@ -112,3 +112,17 @@ async function loadRig(file, full = false) {
 
   return { human, cortex, bones, transforms, rotate };
 }
+
+function wheelZoom(element, apply) {
+  element.addEventListener(
+    'wheel',
+    (event) => {
+      if (event.ctrlKey || event.metaKey || !event.deltaY) return;
+      event.preventDefault();
+      const units = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? element.clientHeight : 1;
+      const pixels = Math.max(-250, Math.min(250, event.deltaY * units));
+      apply(Math.exp(-pixels * 0.0016));
+    },
+    { passive: false },
+  );
+}
