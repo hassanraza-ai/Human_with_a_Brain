@@ -175,6 +175,7 @@ main {
   mix-blend-mode: screen;
 }
 #plate {
+  pointer-events: none;
   position: absolute;
   top: 50%;
   left: 50%;
@@ -251,43 +252,6 @@ main {
   pointer-events: auto;
   color: var(--tone);
   border-radius: 100%;
-}
-.spot:hover {
-  color: var(--tone);
-}
-.spot:before,
-.spot:after {
-  content: '';
-  position: absolute;
-  border-radius: 100%;
-}
-.spot:before {
-  width: 19px;
-  height: 19px;
-  border: 1px solid currentColor;
-  background: #071629ea;
-  box-shadow: 0 0 14px currentColor;
-}
-.spot:after {
-  width: 12px;
-  height: 12px;
-  background: currentColor;
-  box-shadow: 0 0 7px currentColor;
-}
-.spot[aria-pressed='true']:before,
-.spot:hover:before {
-  width: 30px;
-  height: 30px;
-  border: 2px solid currentColor;
-  outline: 1px solid currentColor;
-  outline-offset: 5px;
-}
-.spot[aria-pressed='true']:after {
-  width: 14px;
-  height: 14px;
-  box-shadow:
-    0 0 12px 4px currentColor,
-    inset 0 0 5px white;
 }
 aside,
 .monitor,
@@ -558,8 +522,8 @@ article strong {
 }
 #inputs {
   display: grid;
-  gap: 20px;
-  padding-top: 10px;
+  gap: 14px;
+  padding-top: 2px;
 }
 #sum {
   position: absolute;
@@ -760,7 +724,12 @@ article strong {
     padding: 5px 7px;
   }
   #sum {
-    bottom: 54px;
+    bottom: 7px;
+    right: 2px;
+    left: auto;
+    transform: none;
+    font-size: 11px;
+    padding: 10px 5px;
   }
   .stage:has(.response:not([hidden])) .zoom {
     visibility: hidden;
@@ -815,4 +784,165 @@ article strong {
   * {
     transition: none !important;
   }
+}
+
+.spot {
+  width: clamp(42px, 4.4vw, 68px);
+  height: auto;
+  aspect-ratio: 1;
+}
+.spot canvas {
+  width: 100%;
+  pointer-events: none;
+  filter: drop-shadow(0 0 3px #020510) drop-shadow(0 0 2px #020510);
+}
+.spot[aria-pressed='true'] canvas,
+.spot:hover canvas {
+  transform: scale(1.18);
+  filter: drop-shadow(0 0 3px #020510) drop-shadow(0 0 5px var(--tone));
+}
+#network {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+.neuron {
+  pointer-events: auto;
+  touch-action: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+  position: absolute;
+  width: 19%;
+  min-width: 44px;
+  min-height: 44px;
+  aspect-ratio: 1;
+  transform: translate(-50%, -50%);
+  border-radius: 50%;
+  color: var(--cell);
+}
+.neuron span {
+  position: absolute;
+  top: 84%;
+  padding: 3px 7px;
+  border-radius: 6px;
+  background: #071324ed;
+  white-space: nowrap;
+  font-size: clamp(11px, 1vw, 15px);
+  font-weight: bold;
+}
+.neuron:hover,
+.neuron:focus-visible,
+.neuron.stimulated {
+  color: var(--cell);
+  background: radial-gradient(
+    closest-side,
+    color-mix(in srgb, var(--cell) 20%, transparent),
+    transparent
+  );
+}
+.neuron:hover span,
+.neuron:focus-visible span,
+.neuron.stimulated span {
+  box-shadow: 0 0 0 1px var(--cell);
+}
+#auto {
+  justify-content: space-between;
+  width: 100%;
+  padding: 0;
+  min-height: 26px;
+}
+#auto span {
+  display: flex;
+  align-items: center;
+  width: 38px;
+  height: 22px;
+  border-radius: 30px;
+  background: #344357;
+  padding: 3px;
+}
+#auto span:before {
+  content: '';
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: #e7f6ff;
+}
+#auto[aria-checked='true'] span {
+  background: var(--cyan);
+  justify-content: flex-end;
+}
+#auto[aria-checked='true'] span:before {
+  background: #062033;
+}
+.readings {
+  display: flex;
+  border-top: 1px solid var(--line);
+  margin-top: 14px;
+  padding-top: 14px;
+  gap: 14px;
+}
+.readings span {
+  flex: 1;
+  font-size: 12px;
+  color: var(--dim);
+}
+.readings strong {
+  display: block;
+  color: var(--ink);
+  font-size: 18px;
+  margin-top: 4px;
+  font-variant-numeric: tabular-nums;
+}
+#explore {
+  position: absolute;
+  bottom: 24px;
+  right: 0;
+  background: #0d1d30;
+  color: var(--cyan);
+  border: 1px solid #28516b;
+  padding: 8px 14px;
+}
+#explore:hover {
+  background: #16304b;
+}
+.stage:has(.response:not([hidden])) #explore {
+  bottom: 158px;
+}
+#sum {
+  pointer-events: none;
+}
+
+@media (max-width: 800px) {
+  .stage:has(.response:not([hidden])) #explore {
+    right: 0;
+    bottom: 101px;
+  }
+  #explore {
+    bottom: 6px;
+    font-size: 12px;
+    padding: 6px 10px;
+  }
+  .neuron span {
+    font-size: 10px;
+    padding: 2px 4px;
+  }
+  .spot {
+    width: 41px;
+  }
+  .readings {
+    margin-top: 8px;
+    padding-top: 8px;
+  }
+}
+
+#scene.magnified {
+  overflow: auto;
+  cursor: grab;
+  touch-action: none;
+  pointer-events: auto;
+  scrollbar-width: thin;
+  scrollbar-color: #375169 transparent;
+}
+#scene.magnified:active {
+  cursor: grabbing;
 }

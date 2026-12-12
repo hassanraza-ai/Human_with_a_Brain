@@ -9,6 +9,7 @@
 <link rel="icon" href="synapse.svg">
 <link rel="preload" as="image" href="atlas.webp">
 <link rel="stylesheet" href="style.css">
+<script defer src="circuit.js"></script>
 <script defer src="app.js"></script>
 </head>
 <body>
@@ -33,8 +34,9 @@
       <div id="plate">
         <img class="model" id="human" alt="Left profile of a human with a translucent head showing the brain and spinal cord" src="atlas.webp" draggable="false">
         <img class="model" id="brain" alt="Left side of the brain" src="brain.webp" draggable="false" hidden>
-        <canvas id="cells" aria-label="Two inputs converge on a neuron whose axon leads to a second neuron" hidden></canvas>
+        <canvas id="cells" aria-label="Two excitatory neurons and one inhibitory neuron feed a central cell. Its axon branches to two relays and an output neuron." hidden></canvas>
         <canvas id="signals"></canvas>
+        <div id="network" role="group" aria-label="Stimulate individual neurons" hidden></div>
       </div>
       <svg id="leader" aria-hidden="true"><polyline/><circle r="2"/></svg>
       <div id="tag"></div><div id="spots"></div>
@@ -45,7 +47,8 @@
       <button id="minus" title="Zoom out" aria-label="Zoom out"><i data-icon="minus"></i></button>
       <button id="fit" title="Reset view" aria-label="Reset view"><i data-icon="fit"></i></button>
     </div>
-    <div id="sum" role="status" hidden></div>
+    <button id="explore"><i data-icon="neuron"></i>Explore circuit <span>→</span></button>
+    <div id="sum" hidden></div>
     <div class="response" hidden>
       <canvas id="effect" width="220" height="180" aria-hidden="true"></canvas>
       <div><small id="phase"></small><strong id="outcome" aria-live="polite"></strong><p id="detail"></p></div>
@@ -58,6 +61,7 @@
     <p class="hint">Select a pathway to activate.</p>
     <div id="pathways"></div>
     <div id="inputs" hidden>
+      <button id="auto" role="switch" aria-checked="true">Automatic input<span></span></button>
       <div style="--tone:#53e5ff">
         <label for="excite">Excitatory input <output for="excite"></output></label>
         <input id="excite" type="range" min="0" max="100" value="85">
@@ -67,9 +71,13 @@
         <input id="inhibit" type="range" min="0" max="100" value="15">
       </div>
       <div>
-        <label for="meterValue">Net input / threshold <output id="meterValue" for="excite inhibit"></output></label>
+        <label for="meterValue">Group input / threshold <output id="meterValue" for="excite inhibit"></output></label>
         <div class="meter" aria-hidden="true"><span></span></div>
-        <small>Net input = excitation − inhibition</small>
+        <small>Both excitatory cells together supply the full input.</small>
+        <div class="readings">
+          <span>Last input<strong id="received">—</strong></span>
+          <span>Output spikes<strong id="count">0</strong></span>
+        </div>
       </div>
     </div>
     <div class="tune">

@@ -132,8 +132,6 @@ const response = $('.response');
 const reduced = matchMedia('(prefers-reduced-motion: reduce)');
 const rate = $('#rate');
 const route = document.createElementNS('http://www.w3.org/2000/svg', 'path');
-const axon = 'M174 172 C219 170 222 197 278 179 S337 145 384 166 Q419 184 442 172';
-const inputs = ['M48 59 Q97 75 108 116 T174 172', 'M45 271 Q93 259 119 217 T174 172'];
 const threshold = 60;
 let view = 0;
 let selected = 0;
@@ -147,6 +145,7 @@ let width, height, routeLength;
 const duration = 4;
 const current = () => pathways[selected];
 const net = () => Number($('#excite').value) - Number($('#inhibit').value);
+const circuit = createCircuit();
 const canFire = () => view !== 2 || net() >= threshold;
 const accent = () => (view === 2 ? (canFire() ? '#54eaff' : '#ff88a7') : current().color);
 
@@ -162,6 +161,36 @@ pathways.forEach((path, index) => {
   const spot = document.createElement('button');
   spot.className = 'spot';
   spot.style.setProperty('--tone', path.color);
+  const tree = document.createElement('canvas');
+  tree.width = tree.height = 160;
+  spot.append(tree);
+  const ctx = tree.getContext('2d');
+  ctx.scale(2, 2);
+  ctx.translate(40, 40);
+  ctx.rotate(index * 1.3);
+  ctx.lineCap = 'round';
+  const branches = new Path2D();
+  // Branching arbors follow the same color as their pathway.
+  for (let arm = 0; arm < 7; arm++) {
+    const twig = new Path2D('M0 0 Q-4 -9 2 -16 T3 -32 M1 -15 L-9 -21 L-11 -29 M3 -24 L10 -28');
+    const size = 0.77 + 0.24 * Math.sin(arm * 3.73 + index);
+    branches.addPath(twig, new DOMMatrix().rotate(arm * 51.4).scale(size));
+  }
+  ctx.lineWidth = 5.6;
+  ctx.strokeStyle = '#061527';
+  ctx.stroke(branches);
+  ctx.lineWidth = 2.7;
+  ctx.strokeStyle = path.color;
+  ctx.stroke(branches);
+  ctx.beginPath();
+  ctx.arc(0, 0, 11, 0, Math.PI * 2);
+  ctx.fillStyle = path.color;
+  ctx.fill();
+  ctx.beginPath();
+  ctx.arc(0, 0, 6, 0, Math.PI * 2);
+  ctx.fillStyle = '#102640';
+  ctx.fill();
+  glow(ctx, -1, -2, 5, path.color);
   spot.title = path.name + ' · ' + path.region;
   spot.setAttribute('aria-label', spot.title);
   spot.onclick = () => activate(index);
@@ -186,6 +215,11 @@ function drawLayout() {
     offsetX = Math.min(width - 30 - x * scale, Math.max(30 - x * scale, (width - size) / 2));
     offsetY = Math.max(65 - y * scale, offsetY);
   }
+  scene.classList.toggle('magnified', cells && zoom > 1);
+  if (cells && zoom > 1) {
+    offsetX = Math.max(0, offsetX);
+    offsetY = Math.max(0, offsetY);
+  }
   plate.style.left = offsetX + size / 2 + 'px';
   plate.style.top = offsetY + (size * aspect) / 2 + 'px';
   for (const canvas of [$('#signals'), $('#cells'), trace]) {
@@ -201,7 +235,9 @@ function drawLayout() {
   $('#plus').disabled = zoom >= 1.6;
   $('#minus').disabled = zoom <= 0.8;
   if (cells) {
-    drawNeuron();
+    scene.scrollLeft = (size - width) / 2;
+    scene.scrollTop = (size * aspect - height) / 2;
+    circuit.layout();
   } else {
     all('.spot').forEach((spot, i) => {
       const [x, y] = pathways[i].points[view];
@@ -211,8 +247,10 @@ function drawLayout() {
     const [x, y] = current().points[view];
     moveLabel(offsetX + x * scale, offsetY + y * scale);
   }
-  route.setAttribute('d', cells ? axon : current().paths[view]);
-  routeLength = route.getTotalLength();
+  if (!cells) {
+    route.setAttribute('d', current().paths[view]);
+    routeLength = route.getTotalLength();
+  }
   render();
 }
 
@@ -236,7 +274,7 @@ function updateInputs() {
     $('output[for="' + input.id + '"]').textContent = input.value + (input === rate ? ' Hz' : '');
   });
   root.style.setProperty('--accent', accent());
-  $('#sum').textContent = canFire() ? 'Threshold reached' : 'Below threshold';
+
   $('#meterValue').textContent = net() + ' / ' + threshold;
   $('.meter span').style.width = Math.max(0, net()) + '%';
   if (firing) updateResponse();
@@ -247,13 +285,20 @@ function showView(id) {
   view = id;
   zoom = 1;
   const cells = id === 2;
+  samples.length = 0;
   all('[data-view]').forEach((el, i) => el.setAttribute('aria-pressed', i === id));
   ['#human', '#brain', '#cells'].forEach((selector, i) => ($(selector).hidden = i !== id));
-  $('#orientation').textContent = cells ? 'Single neuron' : 'Left hemisphere';
+  $('#orientation').textContent = cells ? current().name + ' circuit' : 'Left hemisphere';
+  $('#network').hidden = !cells;
+  $('#explore').hidden = cells;
+  $('#info').title = cells ? 'How the circuit works' : 'Learn about selected pathway';
+  $('#info').setAttribute('aria-label', $('#info').title);
+  $('#fire span').textContent = cells ? 'Stimulate inputs' : 'Fire neurons';
+  if (cells) circuit.reset();
   $('h1').textContent = cells ? 'Synaptic inputs' : 'Neural pathways';
   $('.hint').textContent = cells
-    ? 'Balance the inputs to reach threshold.'
-    : 'Select a pathway to activate.';
+    ? 'Tap a neuron, hold to repeat, or drag across cells.'
+    : 'Tap a neuron or select a pathway.';
   $('#pathways').hidden = cells;
   $('#inputs').hidden = $('#sum').hidden = !cells;
   stopSignal();
@@ -270,24 +315,11 @@ function markSelection() {
 
 function updateResponse() {
   const path = current();
-  const cells = view === 2;
-  const blocked = !canFire();
   const arrived = pulse >= 1.25 || reduced.matches;
-  $('#phase').textContent = cells ? 'Net input ' + net() : path.region;
-  $('#outcome').textContent = blocked
-    ? 'No spike'
-    : !arrived
-      ? 'Signal traveling…'
-      : cells
-        ? 'Action potential'
-        : path.response;
-  $('#detail').textContent = blocked
-    ? 'Increase excitation or reduce inhibition to reach 60.'
-    : cells
-      ? 'The neuron sends a spike down its axon toward the next cell.'
-      : path.detail;
-  $('#state').textContent = blocked ? 'Below threshold' : cells ? 'Firing' : path.name;
-  $('#effect').hidden = cells;
+  $('#phase').textContent = path.region;
+  $('#outcome').textContent = arrived ? path.response : 'Signal traveling…';
+  $('#detail').textContent = path.detail;
+  $('#state').textContent = path.name;
 }
 
 function activate(index) {
@@ -307,7 +339,7 @@ function activate(index) {
 function stopSignal() {
   firing = false;
   response.hidden = true;
-  $('#state').textContent = 'Resting';
+  $('#state').textContent = view === 2 ? 'Output' : current().name;
 }
 
 function setPlaying(value) {
@@ -319,7 +351,7 @@ function setPlaying(value) {
 }
 
 function tone() {
-  if (!audio || audio.state !== 'running' || !canFire()) return;
+  if (!audio || audio.state !== 'running') return;
   const osc = audio.createOscillator();
   const volume = audio.createGain();
   osc.frequency.value = [330, 523, 440, 392, 494][selected];
@@ -358,116 +390,41 @@ function fiber(ctx, path, color, size) {
   }
 }
 
-function drawNeuron() {
-  const ctx = $('#cells').getContext('2d');
-  // Fixed seed keeps the branching pattern stable through zoom and resize.
-  let seed = 811;
-  function random() {
-    seed = (seed * 16807) % 2147483647;
-    return seed / 2147483647;
-  }
-  function branch(x, y, angle, size, depth) {
-    const reach = size * (0.65 + random() * 0.55);
-    const endX = x + Math.cos(angle) * reach;
-    const endY = y + Math.sin(angle) * reach;
-    const curve = new Path2D();
-    curve.moveTo(x, y);
-    curve.quadraticCurveTo(
-      (x + endX) / 2 + random() * 13 - 6,
-      (y + endY) / 2 + random() * 13 - 6,
-      endX,
-      endY,
-    );
-    fiber(ctx, curve, '#388dee', depth * depth * 0.18);
-    if (depth > 1) {
-      branch(endX, endY, angle + random() * 0.9, size * 0.8, depth - 1);
-      branch(endX, endY, angle - random() * 0.9, size * 0.76, depth - 1);
-    } else {
-      glow(ctx, endX, endY, 2 + random() * 3, '#4dbaff');
-    }
-  }
-  for (const [x, size] of [
-    [174, 47],
-    [442, 29],
-  ]) {
-    for (let i = 0; i < 13; i++) {
-      const angle = 0.48 + i * 0.42;
-      if (x > 400 && Math.abs(angle - Math.PI) < 0.55) continue;
-      branch(x, 172, angle, size, 5);
-    }
-    glow(ctx, x, 172, size * 1.4, '#186bf6');
-    glow(ctx, x, 172, size * 0.65, '#48dfff');
-    ctx.beginPath();
-    ctx.arc(x, 172, size * 0.22, 0, Math.PI * 2);
-    ctx.fillStyle = '#0d387c';
-    ctx.fill();
-    glow(ctx, x - 3, 168, 6, '#7ccfff');
-  }
-  fiber(ctx, new Path2D(axon), '#3285ef', 3);
-  const curve = route.cloneNode();
-  curve.setAttribute('d', axon);
-  for (let i = 45; i < 220; i += 29) {
-    const segment = new Path2D();
-    for (let j = i; j < i + 20; j++) {
-      const { x, y } = curve.getPointAtLength(j);
-      segment.lineTo(x, y);
-    }
-    fiber(ctx, segment, '#438ce5', 7);
-  }
-  inputs.forEach((input, i) => {
-    const color = i ? '#ff88a7' : '#54eaff';
-    const y = i ? 271 : 59;
-    fiber(ctx, new Path2D(input), color, 1.8);
-    glow(ctx, 47, y, 20, color);
-    ctx.fillStyle = color;
-    ctx.font = 'bold 13px Inter, sans-serif';
-    ctx.fillText(i ? '− Inhibitory' : '+ Excitatory', 22, y + (i ? 26 : -20));
-  });
-  ctx.fillStyle = '#bad8fa';
-  ctx.fillText('Axon', 290, 140);
-}
-
 function drawSignals() {
   const ctx = $('#signals').getContext('2d');
   ctx.clearRect(0, 0, 520, 520);
-  const active = firing && canFire();
-  const color = accent();
-  const path = new Path2D(route.getAttribute('d'));
-  if (view === 2 && firing) {
-    inputs.forEach((input, index) => {
-      const curve = route.cloneNode();
-      curve.setAttribute('d', input);
-      const strength = Number($(index ? '#inhibit' : '#excite').value);
-      const progress = reduced.matches ? 0.5 : (pulse * 2) % 1;
-      const point = curve.getPointAtLength(progress * curve.getTotalLength());
-      if (strength) glow(ctx, point.x, point.y, 6 + strength * 0.18, index ? '#ff88a7' : '#54eaff');
-    });
-    glow(ctx, 174, 172, 32, color);
-  }
-  if (!active) return;
-  fiber(ctx, path, color, 1.6);
-  const end = route.getPointAtLength(routeLength);
-  if (reduced.matches) {
-    glow(ctx, end.x, end.y, 28, color);
+  if (view === 2) {
+    circuit.draw(ctx);
     return;
   }
-  const interval = 10 / Number(rate.value);
-  const time = pulse - (view === 2 ? 0.5 : 0);
-  const transit = view === 2 ? 0.75 : 1.25;
-  for (let start = 0; start < duration - transit; start += interval) {
-    const progress = (time - start) / transit;
-    if (progress < 0 || progress > 1.2) continue;
-    if (progress >= 1) {
-      glow(ctx, end.x, end.y, 28 * (1.21 - progress) * 5, color);
+  const color = accent();
+  const path = new Path2D(route.getAttribute('d'));
+  ctx.save();
+  ctx.globalAlpha = firing ? 1 : 0.72;
+  fiber(ctx, path, color, firing ? 1.7 : 1);
+  const end = route.getPointAtLength(routeLength);
+  if (reduced.matches) {
+    if (firing) glow(ctx, end.x, end.y, 28, color);
+    ctx.restore();
+    return;
+  }
+  // Ambient activity continues between user-triggered bursts.
+  const transit = firing ? 1.25 : 2;
+  const interval = (firing ? 10 : 34) / Number(rate.value);
+  const time = firing ? pulse : elapsed + transit;
+  for (let age = time % interval; age < transit + 0.22 && age <= time; age += interval) {
+    if (age >= transit) {
+      glow(ctx, end.x, end.y, Math.max(0.1, 1 - (age - transit) / 0.22) * 25, color);
       continue;
     }
     for (let j = 8; j >= 0; j--) {
-      const position = routeLength * progress - j * 3;
-      if (position < 0) break;
-      const { x, y } = route.getPointAtLength(position);
-      glow(ctx, x, y, j === 0 ? 17 : 9 - j, color);
+      const distance = (routeLength * age) / transit - j * 3;
+      if (distance < 0) break;
+      const { x, y } = route.getPointAtLength(distance);
+      glow(ctx, x, y, j === 0 ? 16 : 9 - j, color);
     }
   }
+  ctx.restore();
 }
 
 function drawEffect() {
@@ -525,28 +482,26 @@ function drawTrace() {
   const h = trace.clientHeight;
   ctx.clearRect(0, 0, w, h);
   const firstTick = samples[0]?.tick ?? 0;
-  const active = firing && canFire();
-  const color = active ? accent() : '#50dcff';
+  const color = firing ? accent() : '#50dcff';
   ctx.lineWidth = 1.6;
   ctx.strokeStyle = ctx.shadowColor = color;
   ctx.shadowBlur = 5;
   ctx.beginPath();
   for (let x = 0; x < w; x++) {
     const t = elapsed - 4 * (1 - x / w);
-    const sample = reduced.matches
-      ? active
-        ? rate.value
-        : 0
-      : samples[Math.round(t * 120) - firstTick]?.rate;
+    const point = samples[Math.round(t * 120) - firstTick];
+    const sample = reduced.matches ? (firing ? rate.value : 0) : point?.rate;
     const baseline =
       0.07 * Math.sin(26 * t) +
       0.035 * Math.sin(69 * t) +
       0.034 * Math.cos(44 * t) +
       0.023 * Math.sin(127 * t);
     const phase = ((t + 4) * ((sample || 0) / 10)) % 1;
-    const spike = sample
-      ? Math.exp(-(((phase - 0.34) / 0.065) ** 2)) - 0.32 * Math.exp(-(((phase - 0.47) / 0.1) ** 2))
-      : 0;
+    const spike =
+      point?.output ??
+      (sample
+        ? Math.exp(-(((phase - 0.34) / 0.065) ** 2)) - 0.32 * Math.exp(-(((phase - 0.47) / 0.1) ** 2))
+        : 0);
     ctx.lineTo(x, h * (0.56 - 0.48 * (baseline + spike)));
   }
   ctx.stroke();
@@ -565,11 +520,14 @@ let previous;
 function frame(now) {
   const delta = Math.min(0.08, (now - (previous ?? now)) / 1000) * Number($('#speed').value);
   previous = now;
-  if (playing && !$('#manual').open && (!reduced.matches || firing)) {
+  if (playing && !$('#manual').open && (!reduced.matches || firing || view === 2)) {
     const tick = Math.round(elapsed * 120);
     elapsed += delta;
     for (let i = tick + 1; i <= Math.round(elapsed * 120); i++) {
-      samples.push({ tick: i, rate: firing && canFire() ? Number(rate.value) : 0 });
+      if (view === 2) {
+        circuit.advance(1 / 120);
+        samples.push({ tick: i, output: circuit.traceValue() });
+      } else samples.push({ tick: i, rate: Number(rate.value) / (firing ? 1 : 3.4) });
     }
     if (samples.length > 490) samples.splice(0, samples.length - 490);
     if (firing) {
@@ -581,14 +539,11 @@ function frame(now) {
       }
       if (pulse >= duration) {
         stopSignal();
-        drawSignals();
+        if (reduced.matches) drawSignals();
       }
     }
-    if (!firing) {
-      drawTrace();
-    } else if (!reduced.matches) {
-      render();
-    }
+    if (!reduced.matches) render();
+    else if (view === 2 && Math.floor(tick / 120) !== Math.floor(elapsed)) render();
   }
   requestAnimationFrame(frame);
 }
@@ -596,14 +551,16 @@ function frame(now) {
 function guide(about) {
   const item = current();
   const experiment =
-    '<p><strong>Neurons</strong> adds up inputs in teaching units. Excitation raises the total and inhibition lowers it. At 60 or more, press Fire neurons to send spikes along the axon.</p>';
+    '<p>Switch off <strong>Automatic input</strong> for a manual experiment. Tap both blue excitatory cells within a second. Each supplies half the excitation. At 60 units the integrator fires, sending spikes through both relays to the output.</p>' +
+    '<p>Try the pink cell between taps to subtract inhibition. Hold any neuron to repeat, drag between cells, or use keys <strong>1–7</strong> in left-to-right column order. Stimulating a downstream cell directly bypasses the earlier ones.</p>' +
+    '<p><strong>Stimulate inputs</strong> tests all three inputs together. The trace follows output spikes. The same example circuit represents each pathway.</p>';
   $('#manual h2').textContent = about ? (view === 2 ? 'Firing threshold' : item.region) : 'Quick guide';
   $('article').innerHTML =
     (about
       ? view === 2
         ? experiment
         : '<p>' + item.detail + '</p>'
-      : '<p>Select a colored point or pathway in <strong>Human</strong> or <strong>Brain</strong>. Follow the bright pulses to see the response.</p>' +
+      : '<p>Select a branching neuron or pathway in <strong>Human</strong> or <strong>Brain</strong>. Follow the pulses and open <strong>Explore circuit</strong> to stimulate individual cells.</p>' +
         experiment +
         '<p>Adjust the firing rate to change spike frequency. Playback speed changes how quickly time passes. Pause to inspect a signal.</p>' +
         '<p>Use <strong>1–5</strong> for pathways, <strong>F</strong> to fire, <strong>P</strong> to pause or resume, and <strong>R</strong> to reset.</p>') +
@@ -611,9 +568,27 @@ function guide(about) {
   $('#manual').showModal();
 }
 
+const scene = $('#scene');
+let pan;
+scene.onpointerdown = (event) => {
+  if (!scene.classList.contains('magnified') || event.target !== scene || event.button !== 0) return;
+  scene.setPointerCapture(event.pointerId);
+  pan = { x: event.clientX + scene.scrollLeft, y: event.clientY + scene.scrollTop };
+};
+scene.onpointermove = (event) => {
+  if (!pan || !scene.hasPointerCapture(event.pointerId)) return;
+  scene.scrollTo(pan.x - event.clientX, pan.y - event.clientY);
+};
+scene.onlostpointercapture = () => (pan = null);
+
 all('[data-view]').forEach((button) => (button.onclick = () => showView(Number(button.dataset.view))));
 all('input').forEach((input) => (input.oninput = updateInputs));
-$('#fire').onclick = () => activate(selected);
+$('#explore').onclick = () => showView(2);
+$('#fire').onclick = () => {
+  if (view !== 2) return activate(selected);
+  circuit.fire();
+  if (stage.getBoundingClientRect().top < -100) stage.scrollIntoView({ block: 'start' });
+};
 $('#close').onclick = () => (response.hidden = true);
 $('#play').onclick = () => setPlaying(!playing);
 $('#help').onclick = () => guide(false);
@@ -622,6 +597,7 @@ $('#dismiss').onclick = () => $('#manual').close();
 $('#reset').onclick = () => {
   elapsed = pulse = selected = 0;
   samples.length = 0;
+  $('#auto').setAttribute('aria-checked', 'true');
   all('input').forEach((input) => (input.value = input.defaultValue));
   $('#speed').value = '1';
   setPlaying(true);
@@ -669,6 +645,7 @@ document.addEventListener('keydown', (event) => {
   }
   if (event.key.toLowerCase() === 'f') $('#fire').click();
   if (event.key.toLowerCase() === 'r') $('#reset').click();
+  if (view === 2 && /^[1-7]$/.test(event.key)) circuit.stimulate(Number(event.key) - 1);
   if (view !== 2 && /^[1-5]$/.test(event.key)) activate(Number(event.key) - 1);
 });
 reduced.onchange = () => {
