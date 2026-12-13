@@ -6,6 +6,17 @@ Blender for Synapse.
 https://github.com/makehumancommunity/mpfb2/tree/3dd4b202ab5c2f1ac47e391d89302e0258ca3803/src/mpfb/data
 https://static.makehumancommunity.org/mpfb/faq/can_i_sell_models.html
 
+The World character also uses the MakeHuman system assets pack (CC0).
+The skin (young_caucasian_male2), clothes (male_casualsuit06), trainers (shoes05),
+hair (short04), brows (eyebrow008) and lashes (eyelashes01) were adapted and
+fitted to the existing armature. The clothing uses new shirt shading.
+https://static.makehumancommunity.org/assets/assetpacks/makehuman_system_assets.html
+
+The outdoor setting uses J&E Gray Park by Greg Zaal, Poly Haven (CC0).
+The tone-mapped panorama was optimized for the web and projected onto the ground.
+https://polyhaven.com/a/je_gray_park
+https://polyhaven.com/license
+
 The two cerebral cortex surfaces come from OpenNeuro dataset ds006128,
 snapshot 1.0.11, sub-01, lh.pial.T1 and rh.pial.T1 (CC0).
 https://doi.org/10.18112/openneuro.ds006128.v1.0.11

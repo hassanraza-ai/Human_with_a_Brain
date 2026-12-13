@@ -1,13 +1,109 @@
+// Project the park onto the physical ground beneath the avatar. Upward
+// rays look out to infinity, so the horizon stays level when orbiting.
+async function daylight(renderer, world, floor) {
+  const T = THREE;
+  const photo = new Image();
+  photo.src = 'meadow.webp';
+  await photo.decode();
+  const park = new T.CanvasTexture(photo);
+  park.wrapS = 1000; // RepeatWrapping at the equirectangular seam
+  park.anisotropy = Math.min(4, renderer.capabilities.getMaxAnisotropy());
+  const sky = new T.Mesh(
+    new T.PlaneGeometry(2, 2),
+    new T.ShaderMaterial({
+      depthWrite: false,
+      depthTest: false,
+      uniforms: {
+        park: { value: park },
+        ground: { value: floor },
+        heading: { value: 0.065 },
+      },
+      vertexShader: `
+      varying vec3 direction;
+      void main() {
+        vec3 view = vec3(position.x/projectionMatrix[0][0],position.y/projectionMatrix[1][1],-1.);
+        direction = view * mat3(viewMatrix);
+        gl_Position = vec4(position.xy, 1., 1.);
+      }`,
+      fragmentShader: `
+      varying vec3 direction;
+      uniform sampler2D park;
+      uniform float ground;
+      uniform float heading;
+      void main(){
+        vec3 d = normalize(direction);
+        if (d.y < 0.) {
+          vec3 point = cameraPosition + d * ((ground-cameraPosition.y)/d.y);
+          vec3 surface = normalize(vec3(point.x+.45, -1.85, point.z - 1.9));
+          d = normalize(mix(d,surface,smoothstep(.02,.16,-d.y)));
+        }
+        vec2 uv = vec2(atan(d.x,-d.z) * 0.15915494 + heading, .5 + asin(clamp(d.y,-1.,1.)) * .31830989);
+        // Keep the distant trees and clouds slightly out of focus.
+        float blur = 1.95 * smoothstep(-.62,-.10,d.y);
+        vec2 gradientX=dFdx(uv),gradientY=dFdy(uv);
+        gradientX.x -= round(gradientX.x);
+        gradientY.x -= round(gradientY.x);
+        gl_FragColor=vec4(textureGrad(park,uv,gradientX*exp2(blur),gradientY*exp2(blur)).rgb,1.);
+      }`,
+    }),
+  );
+  sky.frustumCulled = false;
+  sky.renderOrder = -10;
+  world.add(sky);
+  world.add(new T.HemisphereLight(0xe3efff, 0xffebca, 1.47));
+  const sun = new T.DirectionalLight(0xffefd6, 2.25);
+  sun.position.set(-4.2, 5.4, 4.1);
+  sun.castShadow = true;
+  renderer.shadowMap.enabled = true;
+  const shadow = sun.shadow;
+  shadow.mapSize.set(1024, 1024);
+  Object.assign(shadow.camera, { left: -3, right: 3, top: 3, bottom: -3, near: 0.1, far: 15 });
+  shadow.camera.updateProjectionMatrix();
+  shadow.normalBias = 0.006;
+  shadow.bias = -0.00022;
+  shadow.radius = 2.5;
+  world.add(sun);
+  const bounce = new T.DirectionalLight(0xfffcf0, 0.82);
+  bounce.position.set(2.8, 3, -3);
+  world.add(bounce);
+
+  const catcher = new T.MeshPhongMaterial({ transparent: true, depthWrite: false });
+  catcher.onBeforeCompile = (shader) => {
+    shader.fragmentShader = shader.fragmentShader
+      .replace(
+        '#include <shadowmap_pars_fragment>',
+        '#include <shadowmap_pars_fragment>\n#include <shadowmask_pars_fragment>',
+      )
+      .replace(
+        '#include <opaque_fragment>',
+        'gl_FragColor=vec4(.012,.022,.037,.54*(1.-getShadowMask()));',
+      );
+  };
+  const plane = new T.Mesh(new T.PlaneGeometry(16, 16), catcher);
+  plane.rotation.x = -Math.PI / 2;
+  plane.position.y = floor;
+  plane.receiveShadow = true;
+  plane.renderOrder = -5;
+  world.add(plane);
+}
+
 async function createWorld(canvas, overlay, select) {
   const T = THREE;
   const renderer = new T.WebGLRenderer({ canvas, antialias: true, alpha: true });
-  const { human, cortex, bones, transforms, rotate } = await loadRig('human.glb', true);
   const world = new T.Scene(),
     brain = new T.Scene();
   const camera = new T.PerspectiveCamera(33, 1, 0.02, 80);
   const ctx = overlay.getContext('2d');
   const center = new T.Vector3(0, 0.843, 0.045);
   const floor = -0.822;
+  const [{ human, cortex, bones, transforms, rotate }] = await Promise.all([
+    loadRig('human.glb', true),
+    daylight(renderer, world, floor),
+  ]);
+  const sleeves = [];
+  human.traverse((part) => {
+    if (part.morphTargetDictionary?.LiftR !== undefined) sleeves.push(part);
+  });
   const shell = [];
   for (const part of cortex) {
     const copy = part.clone();
@@ -22,51 +118,26 @@ async function createWorld(canvas, overlay, select) {
     const positions = copy.geometry.attributes.position;
     for (let i = 0; i < positions.count; i += 13)
       shell.push(new T.Vector3().fromBufferAttribute(positions, i));
-    part.material = new T.MeshPhongMaterial({ color: 0x228adc, emissive: 0x0848ae });
+    part.visible = false;
     bones.head.attach(part);
   }
   world.add(human);
-  for (const scene of [world, brain]) {
-    scene.add(new T.HemisphereLight(0xc3dcff, 0x354572, 1.12));
-    for (const [x, y, z, color, power] of [
-      [3, 5, 4, 0xd1ecff, 1.92],
-      [-4, 2, 0, 0x419dff, 1.54],
-      [1, 2, -3, 0x35dfff, 3.5],
-    ]) {
-      const light = new T.DirectionalLight(color, power);
-      light.position.set(x, y, z);
-      scene.add(light);
-    }
+  brain.add(new T.HemisphereLight(0xc3dcff, 0x354572, 1.12));
+  for (const [x, y, z, color, power] of [
+    [3, 5, 4, 0xd1ecff, 1.92],
+    [-4, 2, 0, 0x419dff, 1.54],
+    [1, 2, -3, 0x35dfff, 3.5],
+  ]) {
+    const light = new T.DirectionalLight(color, power);
+    light.position.set(x, y, z);
+    brain.add(light);
   }
-  const plane = new T.Mesh(
-    new T.PlaneGeometry(80, 80),
-    new T.ShaderMaterial({
-      transparent: true,
-      depthWrite: false,
-      vertexShader: `varying vec2 p;
-      void main(){p=position.xy;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
-      fragmentShader: `varying vec2 p;
-      void main(){
-        float d=length(p);
-        vec2 grid=abs(fract(p*2.+.5)-.5)/fwidth(p*2.);
-        float line=1.-min(1.,min(grid.x,grid.y));
-        float arc=1.-smoothstep(.002,.007,abs(d-.73));
-        vec3 c=mix(vec3(.035,.069,.122),vec3(.09,.18,.26),exp(-d*.58));
-        c+=vec3(.052,.125,.18)*line+vec3(.065,.45,.51)*arc;
-        gl_FragColor=vec4(c,1.-smoothstep(2.,9.,d));
-      }`,
-    }),
-  );
-  plane.rotation.x = -Math.PI / 2;
-  plane.position.y = floor;
-  plane.renderOrder = -5;
-  world.add(plane);
   const stamp = document.createElement('canvas');
   stamp.width = stamp.height = 128;
   const brush = stamp.getContext('2d');
   const fade = brush.createRadialGradient(64, 64, 0, 64, 64, 64);
-  fade.addColorStop(0, '#01091df0');
-  fade.addColorStop(1, '#01061800');
+  fade.addColorStop(0, '#231c13ce');
+  fade.addColorStop(1, '#17190f00');
   brush.fillStyle = fade;
   brush.fillRect(0, 0, 128, 128);
   const texture = new T.CanvasTexture(stamp);
@@ -81,13 +152,13 @@ async function createWorld(canvas, overlay, select) {
     world.add(patch);
     return patch;
   }
-  const shade = shadow(1.46, 0.74);
+  const shade = shadow(1.05, 0.67);
   const feet = ['R', 'L'].map((side) => {
     const bone = bones['foot' + side];
     const probes = [-0.03, 0.07, 0.177].map((z) =>
       bone.worldToLocal(new T.Vector3(side === 'R' ? -0.19 : 0.19, floor, z)),
     );
-    return { bone, probes, patch: shadow(0.23, 0.49) };
+    return { bone, probes, patch: shadow(0.25, 0.52) };
   });
   function pose(values, root) {
     transforms.forEach(({ object, rest }) => object.quaternion.copy(rest));
@@ -99,6 +170,11 @@ async function createWorld(canvas, overlay, select) {
         reach = values[a + 1],
         bend = values[a + 2],
         grip = values[a + 3];
+      // Cloth-only corrective shapes compensate for shoulder pinching.
+      for (const sleeve of sleeves) {
+        const key = sleeve.morphTargetDictionary['Lift' + side];
+        sleeve.morphTargetInfluences[key] = Motor.clamp((lift - 0.28) * 2.0, 0, 1.25);
+      }
       rotate('upperarm01' + side, 'x', -reach * 1.55);
       rotate('upperarm01' + side, 'z', sign * (-0.57 + 2.3 * lift));
       rotate('lowerarm01' + side, 'x', 0.47 - bend * 2.12);
@@ -176,7 +252,13 @@ async function createWorld(canvas, overlay, select) {
     const radius = mode ? Math.max(0.37, 0.397 / camera.aspect) : Math.max(4.12, 2.76 / camera.aspect);
     const target = mode
       ? center
-      : new T.Vector3(root[0], 0.018 + Math.min(0, root[1] + 0.24) * 0.72, root[2]);
+      : new T.Vector3(
+          root[0],
+          0.018 +
+            Math.min(0, root[1] + 0.24) * 0.72 +
+            Math.max(0, zoom - 1) * 0.33 * Motor.clamp((root[1] + 0.48) * 2, 0, 1),
+          root[2],
+        );
     camera.position
       .set(Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), Math.cos(yaw) * Math.cos(pitch))
       .multiplyScalar(radius / zoom)
@@ -194,7 +276,6 @@ async function createWorld(canvas, overlay, select) {
     const { skill, bank, phase, values, signals } = state;
     function node(label, level, color, anchor) {
       const p = location(nodes.length, anchor).clone();
-      if (!mode) p.applyMatrix4(cortex[0].matrixWorld);
       const n = { ...project(p), index: nodes.length, label, level, color, anchor };
       nodes.push(n);
       return n;
@@ -224,19 +305,6 @@ async function createWorld(canvas, overlay, select) {
         links.push([neuron, output, state.network.readout[k]]);
       });
     });
-    if (!mode) {
-      // At head scale, show the activity of the motor population.
-      for (const n of nodes) {
-        if (!n.control) continue;
-        ctx.fillStyle = n.color;
-        ctx.globalAlpha = 0.28 + 0.72 * Math.abs(n.level);
-        ctx.beginPath();
-        ctx.arc(n.x, n.y, 0.9 + Math.abs(n.level), 0, 7);
-        ctx.fill();
-      }
-      ctx.globalAlpha = 1;
-      return;
-    }
     const timing = [node('Pose A', 1 - phase, '#55deff'), node('Pose B', phase, '#55deff')];
     let index = 0;
     for (const [name, weights] of bank) {
@@ -341,7 +409,7 @@ async function createWorld(canvas, overlay, select) {
     if (dirty) frame(state.root);
     if (dirty) renderer.render(mode ? brain : world, camera);
     ctx.clearRect(0, 0, width, height);
-    graph(state);
+    if (mode) graph(state);
     dirty = false;
   }
   function pick(x, y) {

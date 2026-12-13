@@ -747,3 +747,40 @@ textarea {
     display: none;
   }
 }
+
+/* Keep the controls legible against both sky and grass. */
+#scene:has(#legend[hidden]) .sceneTitle,
+#physical {
+  background: #0d1928ca;
+  border: 1px solid #ffffff2b;
+  border-radius: 14px;
+  padding: 14px 17px;
+}
+#physical dl {
+  margin: 0 0 11px;
+}
+#physical dt,
+#scene:has(#legend[hidden]) #readout {
+  color: #dbe0e6;
+}
+@media (max-width: 1000px) {
+  #scene:has(#legend[hidden]) .sceneTitle,
+  #physical {
+    padding: 8px 9px;
+    border-radius: 11px;
+  }
+  #physical {
+    bottom: 86px;
+  }
+  #physical dl {
+    margin: 0 0 5px;
+  }
+}
+@media (max-width: 800px) {
+  #physical {
+    bottom: 64px;
+  }
+  #scene:has(#legend[hidden]) .sceneTitle h1 {
+    margin: 3px 0 0;
+  }
+}

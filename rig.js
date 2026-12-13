@@ -21,6 +21,24 @@ async function loadRig(file, full = false) {
       cortex.push(object);
       return;
     }
+    if (full) {
+      object.castShadow = true;
+      object.receiveShadow = true;
+      const mat = object.material;
+      if (['Hair', 'Brows', 'Lashes'].includes(type)) {
+        mat.transparent = type !== 'Hair';
+        mat.depthWrite = !mat.transparent;
+        object.castShadow = !mat.transparent;
+        if (type === 'Brows') mat.opacity = 0.74;
+        if (type === 'Lashes') mat.opacity = 0.6;
+        mat.alphaTest = type === 'Hair' ? 0.32 : 0.14;
+        mat.side = T.DoubleSide;
+        mat.alphaToCoverage = type === 'Hair';
+      }
+      if (type === 'Weave') mat.color.set(0xd35f42);
+      if (type === 'Clothes' || type === 'Weave' || type === 'Trainers') mat.side = T.DoubleSide;
+      return;
+    }
     if (type === 'Suit' || type === 'Ceramic') {
       const mat = new T.MeshPhongMaterial({
         color: 0x5687b7,
@@ -28,50 +46,18 @@ async function loadRig(file, full = false) {
         shininess: 30,
         transparent: true,
       });
-      if (full) {
-        mat.color.set(0x9dc0db);
-        mat.onBeforeCompile = (shader) => {
-          shader.vertexShader =
-            'varying vec3 rest;\n' +
-            shader.vertexShader.replace(
-              '#include <begin_vertex>',
-              '#include <begin_vertex>\nrest=position;',
-            );
-          shader.fragmentShader =
-            'varying vec3 rest;\n' +
-            shader.fragmentShader.replace(
-              '#include <opaque_fragment>',
-              `
-            float edge=pow(1.-max(dot(normalize(vViewPosition),normal),0.),2.);
-            float x=abs(rest.x), y=rest.y;
-            float joint=min(abs(y+.32),abs(y-.37)+step(x,.24));
-            float chest=abs(y-.445-.38*x)+step(.2,x);
-            float armor=smoothstep(.028,.046,joint)*smoothstep(.06,.16,abs(y-.07))*smoothstep(-.755,-.72,y);
-            armor=max(armor,smoothstep(.45,.48,x));
-            if(y<.645) {
-              outgoingLight*=mix(vec3(.032,.066,.14),vec3(.24,.46,.73),armor);
-              outgoingLight*=.89+.11*smoothstep(.0,.22,fract(145.*y));
-              float trim=min(min(abs(y-.628),abs(joint-.044)),min(chest,abs(y-.183)));
-              outgoingLight+=vec3(.05,.7,.98)*(1.-smoothstep(.001,.004,trim));
-            }
-            outgoingLight+=edge*vec3(.06,.36,.54);
-            diffuseColor.a=mix(1.,.11+.48*edge,smoothstep(.8,.832,y));
-            #include <opaque_fragment>`,
-            );
-        };
-      } else
-        mat.onBeforeCompile = (shader) => {
-          shader.vertexShader =
-            'varying vec3 rest;\n' +
-            shader.vertexShader.replace(
-              '#include <begin_vertex>',
-              '#include <begin_vertex>\nrest=position;',
-            );
-          shader.fragmentShader =
-            'varying vec3 rest;\n' +
-            shader.fragmentShader.replace(
-              '#include <opaque_fragment>',
-              `
+      mat.onBeforeCompile = (shader) => {
+        shader.vertexShader =
+          'varying vec3 rest;\n' +
+          shader.vertexShader.replace(
+            '#include <begin_vertex>',
+            '#include <begin_vertex>\nrest=position;',
+          );
+        shader.fragmentShader =
+          'varying vec3 rest;\n' +
+          shader.fragmentShader.replace(
+            '#include <opaque_fragment>',
+            `
         float edge=pow(1.0-max(0.0,dot(normalize(vViewPosition),normal)),2.3);
         float fabric=1.0-smoothstep(.632,.635,rest.y);
         fabric*=1.0-smoothstep(.205,.225,rest.z)*smoothstep(.435,.475,abs(rest.x));
@@ -90,14 +76,14 @@ async function loadRig(file, full = false) {
           diffuseColor.a*=smoothstep(.16,.245,rest.y);
         }
         #include <opaque_fragment>`,
-            );
-        };
+          );
+      };
       object.material = mat;
     } else if (type === 'Iris') object.material = new T.MeshBasicMaterial({ color: 0x39eaff });
   });
   const mouth = new T.Mesh(
     new T.SphereGeometry(1, 24, 12),
-    new T.MeshBasicMaterial({ color: 0x061326 }),
+    new T.MeshBasicMaterial({ color: full ? 0x39161a : 0x061326 }),
   );
   mouth.position.set(0, 0.728, 0.128);
   mouth.scale.set(0.024, 0.019, 0.015);
