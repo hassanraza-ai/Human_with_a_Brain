@@ -1,6 +1,12 @@
 async function loadRig(file, full = false) {
   const T = THREE;
   const { scene: human } = await new T.GLTFLoader().loadAsync(file);
+  return prepareRig(human, full);
+}
+
+// The group mesh shares the armature layout of the full-detail character.
+function prepareRig(human, full) {
+  const T = THREE;
   const transforms = [];
   const bones = {};
   const cortex = [];

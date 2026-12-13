@@ -123,7 +123,7 @@ nav {
   background: #101d2e;
 }
 nav > * {
-  width: 112px;
+  width: 104px;
 }
 nav a {
   color: inherit;
@@ -543,9 +543,12 @@ textarea {
     height: 42px;
   }
 }
-@media (max-width: 1010px) {
+@media (max-width: 1040px) {
   nav > * {
-    width: 90px;
+    width: 82px;
+    font-size: 13px;
+    gap: 5px;
+    padding: 0;
   }
   #sync span {
     display: none;
@@ -782,5 +785,238 @@ textarea {
   }
   #scene:has(#legend[hidden]) .sceneTitle h1 {
     margin: 3px 0 0;
+  }
+}
+
+/* Population watch mode */
+#groupHud {
+  pointer-events: none;
+  position: absolute;
+  top: 20px;
+  left: 22px;
+  border-radius: 13px;
+  padding: 12px 16px;
+  background: #0b182ce0;
+  border: 1px solid #ffffff26;
+}
+#groupHud strong {
+  display: block;
+  font-size: 19px;
+  margin-top: 4px;
+  letter-spacing: -0.5px;
+}
+#watchBar {
+  width: min(420px, 90%);
+  gap: 12px;
+}
+#pauseGroup {
+  border-radius: 50%;
+  color: #062136;
+  background: var(--cyan);
+  width: 36px;
+  min-width: 36px;
+  min-height: 36px;
+  padding: 0;
+}
+#watchBar progress {
+  flex: 1;
+  width: 0;
+  margin: 0;
+}
+#watchBar span {
+  min-width: 80px;
+  text-align: center;
+  color: #ecf6fe;
+}
+#watchBar select {
+  width: 76px;
+  padding: 7px 8px;
+}
+#evolution {
+  font-variant-numeric: tabular-nums;
+}
+#evolution .heading {
+  margin-bottom: 16px;
+}
+#evolution #challenge {
+  font-size: 16px;
+  font-weight: bold;
+  color: var(--accent);
+}
+#wins,
+#plotAxis,
+#hint,
+#savedState {
+  font-size: 12px;
+  color: var(--muted);
+}
+#objectiveText {
+  margin: 8px 0 0;
+}
+.stats {
+  margin: 19px 0 12px;
+  border-top: 1px solid var(--line);
+  padding-top: 16px;
+}
+.stats div {
+  font-size: 12px;
+  color: var(--muted);
+}
+.stats strong {
+  display: block;
+  font-size: 23px;
+  margin-top: 5px;
+  color: #fff;
+}
+#bestScore {
+  color: var(--accent);
+}
+#meanScore {
+  color: #8fafff;
+}
+#trend {
+  display: block;
+  height: 86px;
+  width: 100%;
+  flex: none;
+}
+#trend polyline {
+  fill: none;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 2.5;
+  vector-effect: non-scaling-stroke;
+}
+#plotAxis {
+  margin: 6px 0 18px;
+}
+#roster {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6px;
+  margin: 7px 0;
+}
+#roster button {
+  display: flex;
+  gap: 3px;
+  justify-content: space-between;
+  padding: 0 7px;
+  color: #e3efff;
+  font-size: 11px;
+  background: #132337;
+  border: 1px solid #293c54;
+  min-height: 37px;
+}
+#roster button b {
+  color: #e5f2fa;
+  display: flex;
+  gap: 5px;
+  align-items: center;
+  font-size: 11px;
+}
+#roster button b:before {
+  content: '';
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--shirt);
+}
+#roster button.hit {
+  color: #71f6c4;
+  border-color: #287a68;
+  background: #10372f;
+}
+#roster button:hover,
+#roster button[aria-pressed='true'] {
+  border-color: var(--cyan);
+}
+#survivor {
+  margin-top: auto;
+  padding-top: 18px;
+}
+#survivor strong {
+  display: block;
+  border-top: 1px solid var(--line);
+  padding: 16px 0 6px;
+}
+#keep {
+  width: 100%;
+  margin: 15px 0 8px;
+  min-height: 42px;
+}
+#savedState {
+  text-align: center;
+}
+@media (max-height: 820px) {
+  #evolution .heading {
+    margin-bottom: 8px;
+  }
+  .stats {
+    margin: 11px 0 7px;
+    padding-top: 11px;
+  }
+  #trend {
+    height: 64px;
+  }
+  #survivor {
+    padding-top: 10px;
+  }
+  #plotAxis {
+    margin-bottom: 9px;
+  }
+  #survivor strong {
+    padding-top: 10px;
+  }
+}
+@media (max-width: 880px) and (min-width: 801px) {
+  header {
+    padding: 0 12px;
+  }
+  .actions button {
+    padding: 0 6px;
+  }
+  #share {
+    padding: 0 8px;
+    font-size: 12px;
+  }
+}
+@media (max-width: 800px) {
+  nav > * {
+    width: auto;
+    font-size: 12px;
+    gap: 5px;
+  }
+  #groupHud {
+    left: 12px;
+    top: 10px;
+    padding: 7px 10px;
+    border-radius: 10px;
+  }
+  #groupHud strong {
+    font-size: 14px;
+    margin-top: 2px;
+  }
+  #watchBar {
+    gap: 7px;
+  }
+  #pauseGroup {
+    min-width: 32px;
+    width: 32px;
+    min-height: 32px;
+  }
+  #watchBar select {
+    width: 65px;
+    padding: 5px;
+  }
+  #evolution {
+    padding-bottom: 48px;
+  }
+}
+@media (max-width: 420px) {
+  nav > * i {
+    display: none;
+  }
+  #roster button {
+    padding: 0 5px;
   }
 }
