@@ -5,6 +5,7 @@ function createBody(mj, model, network) {
   const stepSize = model.opt.timestep;
   const trunk = model.body('trunk').id;
   const feet = ['footR', 'footL'].map((name) => model.body(name).id);
+  const hands = ['handR', 'handL'].map((name) => model.body(name).id * 3);
   const weight = model.body_mass.reduce((sum, m) => sum + m) * 9.81;
   const joints = Array.from({ length: model.nu }, (_, i) => model.actuator_trnid[2 * i]);
   const addresses = joints.map((j) => model.jnt_qposadr[j]);
@@ -99,6 +100,14 @@ function createBody(mj, model, network) {
   return {
     advance,
     reset,
+    // Hand origins are at the base of the fingers, in world metres.
+    hand(side) {
+      const start = hands[side];
+      return data.xpos.subarray(start, start + 3);
+    },
+    spawn() {
+      return createBody(mj, model, network);
+    },
     values,
     network,
     drives,

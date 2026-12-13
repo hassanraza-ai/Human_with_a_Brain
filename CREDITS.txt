@@ -10,6 +10,8 @@ The World character also uses the MakeHuman system assets pack (CC0).
 The skin (young_caucasian_male2), clothes (male_casualsuit06), trainers (shoes05),
 hair (short04), brows (eyebrow008) and lashes (eyelashes01) were adapted and
 fitted to the existing armature. The clothing uses new shirt shading.
+Evolve shares these textures across a lighter copy of the rig (group.glb)
+exported from human.blend for the twelve simultaneous bodies.
 https://static.makehumancommunity.org/assets/assetpacks/makehuman_system_assets.html
 
 The outdoor setting uses J&E Gray Park by Greg Zaal, Poly Haven (CC0).

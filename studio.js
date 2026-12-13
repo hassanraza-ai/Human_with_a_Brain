@@ -2,6 +2,8 @@
 const $ = (s) => document.querySelector(s);
 const all = (s) => [...document.querySelectorAll(s)];
 const paths = {
+  group:
+    'M8 21v-2a4 4 0 0 1 8 0v2M2 17v-2a4 4 0 0 1 5-4M22 17v-2a4 4 0 0 0-5-4M9 9a3 3 0 1 0 6 0 3 3 0 1 0-6 0M3 6a2 2 0 1 0 4 0 2 2 0 1 0-4 0M17 6a2 2 0 1 0 4 0 2 2 0 1 0-4 0',
   box: 'M12 2 3 7v10l9 5 9-5V7zM3 7l9 5 9-5m-9 5v10',
   brain:
     'M12 5c-1-5-7-3-6 1-3 0-4 4-2 6-4 3 0 7 2 6 0 5 6 5 6 1V5c1-5 7-3 6 1 3 0 4 4 2 6 4 3 0 7-2 6 0 5-6 5-6 1M6 6q0 3 2 3m10-3q0 3-2 3M6 18q0-3 2-3m10 3q0-3-2-3',
@@ -35,7 +37,8 @@ let main = new Map(),
   bank = new Map(),
   goals = new Map(),
   sharedUpdates = [];
-let scene,
+let evolution,
+  scene,
   skill,
   mode = 'teach',
   part = 0,
@@ -210,16 +213,27 @@ function select(target) {
   part = target;
   joints();
 }
-function setView(id) {
-  scene?.view(id);
+function setView(id, automatic = false) {
+  const group = id === 2;
+  if (group && run) return;
+  if (!group && evolution.active) evolution.leave();
+  if (group) evolution.enter(automatic);
+  if (group || location.hash === '#evolve') {
+    history.replaceState(null, '', location.pathname + location.search + (group ? '#evolve' : ''));
+  }
+  scene.view(id);
+  $('#evolveView').setAttribute('aria-pressed', group);
+  for (const selector of ['#watchBar', '#groupHud', '#evolution']) $(selector).hidden = !group;
+  for (const selector of ['#soloBar', '.sceneTitle', '#studio', '#sync', '#share'])
+    $(selector).hidden = group;
   $('#worldView').setAttribute('aria-pressed', id === 0);
   $('#brainView').setAttribute('aria-pressed', id === 1);
-  $('#legend').hidden = !id;
+  $('#legend').hidden = id !== 1;
   $('#physical').hidden = !!id;
   $('#readout').textContent = id ? 'Select a neuron' : 'Drag to orbit · Scroll to zoom';
 }
 function busy(lock) {
-  for (const field of all('aside button,aside select,aside input,#sync,#share')) {
+  for (const field of all('#studio button,#studio select,#studio input,#sync,#share,#evolveView')) {
     field.disabled = lock;
   }
   $('#train').disabled = false;
@@ -297,6 +311,11 @@ function commands() {
 function frame(now) {
   const dt = Math.min(0.2, (now - (previous ?? now)) / 1000);
   previous = now;
+  if (evolution.active) {
+    evolution.draw(dt, now);
+    requestAnimationFrame(frame);
+    return;
+  }
   if (!$('#modal').open) {
     learn(now);
     if (playing || editing || holding) {
@@ -416,7 +435,31 @@ async function share() {
   $('#copy').textContent = 'Copy weights';
   showDialog('publish', 'Contribute to main');
 }
+function adoptWinner(title, weights) {
+  let name = title,
+    index = 1;
+  const names = new Set([...bank.keys()].map((k) => k.toLowerCase()));
+  while (names.has(name.toLowerCase())) name = title + ' ' + ++index;
+  local.set(name, weights);
+  undo = { name, previous: undefined };
+  $('#undo').disabled = false;
+  save();
+  refreshBank();
+  setView(0);
+  changeSkill(name);
+  chooseMode('teach');
+  $('#worldView').focus();
+  message(
+    saving
+      ? 'Winner saved locally. Open Brain to inspect it.'
+      : 'Session only. Export the winner before leaving.',
+  );
+}
 function wire() {
+  evolution = watchEvolution(scene, body, adoptWinner);
+  $('#evolveView').disabled = false;
+  $('#evolveView').onclick = () => setView(2);
+  window.addEventListener('hashchange', () => setView(location.hash === '#evolve' ? 2 : 0));
   $('#worldView').onclick = () => setView(0);
   $('#brainView').onclick = () => setView(1);
   $('#play').onclick = () => playback(!playing || editing);
@@ -452,7 +495,7 @@ function wire() {
     else local.delete(undo.name);
     goals.delete(undo.name);
     refreshBank();
-    changeSkill(undo.name);
+    changeSkill(bank.has(undo.name) ? undo.name : bank.keys().next().value);
     undo = null;
     $('#undo').disabled = true;
     save();
@@ -516,10 +559,13 @@ function wire() {
     if (e.repeat || $('#modal').open || e.target.matches('select,button,input,textarea,a')) return;
     if (e.code === 'Space') {
       e.preventDefault();
-      $('#play').click();
+      $(evolution.active ? '#pauseGroup' : '#play').click();
     }
   });
-  reduced.onchange = () => playback(!reduced.matches);
+  reduced.onchange = () => {
+    playback(!reduced.matches);
+    if (reduced.matches) evolution.pause(true);
+  };
 }
 async function init() {
   try {
@@ -537,6 +583,7 @@ async function init() {
     changeSkill('Wave');
     $('#train').disabled = false;
     $('#loading').hidden = true;
+    if (location.hash === '#evolve') setView(2, true);
     requestAnimationFrame(frame);
     sync(false);
   } catch (error) {
