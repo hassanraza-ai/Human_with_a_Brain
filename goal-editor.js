@@ -107,7 +107,7 @@ const GoalEditor = (() => {
       const s = metric();
       const event = s.key === 'fall';
       const pose = s.key === 'pose';
-      field('poseHint').hidden = !pose;
+      field('designRule').hidden = field('poseHint').hidden = !pose;
       field('capture').textContent = pose ? 'Recapture' : 'Use current';
       if (pose && !row.reference) row.reference = RewardModel.snapshot(body);
       field('criteria').hidden = event;
@@ -118,6 +118,18 @@ const GoalEditor = (() => {
       field('unit').textContent = s.unit;
       field('capture').title = 'Read this measurement from the current body';
     }
+    field('designRule').onclick = () => {
+      const title = $('#dialogTitle').textContent;
+      $('#modal').close();
+      PoseEditor.open(row.reference, (values) => {
+        if (values) {
+          row.reference = values;
+          field('poseHint').textContent = 'Updated with the 18 joint angles from the animation.';
+        }
+        showDialog('goalEditor', title);
+        field('designRule').focus();
+      });
+    };
     row.reference = rule.reference;
     syncSensor(rule.target);
     field('sensor').onchange = () => {
@@ -155,7 +167,11 @@ const GoalEditor = (() => {
     $('#goalError').textContent = '';
     $('#deleteGoal').hidden = !goal;
     $('#rules').replaceChildren();
-    for (const rule of goal?.rules || [example || reward(), penalty()]) add(rule);
+    for (const rule of goal?.rules || [
+      ...(Array.isArray(example) ? example : [example || reward()]),
+      penalty(),
+    ])
+      add(rule);
     showDialog('goalEditor', goal ? 'Edit reward goal' : 'New reward goal');
     $('#modal').scrollTop = 0;
     $('#goalName').focus();
@@ -255,5 +271,11 @@ const GoalEditor = (() => {
     };
     $('#evoGoal').onchange = group;
   }
-  return { init, bind, clear, current, report, groupTask: () => find($('#evoGoal').value) };
+  function fromPreview(rules) {
+    edit(null, rules);
+    $('#goalName').value =
+      (rules[0].points > 0 ? 'Match' : 'Avoid') + (rules.length === 2 ? ' both poses' : ' this pose');
+    $('#goalName').select();
+  }
+  return { fromPreview, init, bind, clear, current, report, groupTask: () => find($('#evoGoal').value) };
 })();

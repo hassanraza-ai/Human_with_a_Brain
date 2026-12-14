@@ -13,6 +13,11 @@
 <script defer src="rewards.js"></script>
 <script defer src="goal-editor.js"></script>
 <script defer src="shared.js"></script>
+<script defer src="park-assets.js"></script>
+<script defer src="builder.js"></script>
+<script defer src="park.js"></script>
+<script defer src="pose-editor.js"></script>
+<script defer src="controls.js"></script>
 <script defer src="world.js"></script>
 <script defer src="physics.js"></script>
 <script defer src="evolution.js"></script>
@@ -41,7 +46,7 @@
 </header>
 <main>
  <section id="scene" aria-label="3D training world">
-  <canvas id="world" tabindex="0" aria-label="Drag to rotate. Scroll to zoom. Use left and right arrows in Brain to inspect motor neurons or in Evolve to follow agents. Select the person to see the live brain next to the body."></canvas>
+  <canvas id="world" tabindex="0" aria-label="Drag to rotate. Scroll to zoom. C toggles free camera. F focuses the character. Use left and right arrows in Brain to inspect motor neurons or in Evolve to follow agents. Select the person to see the live brain next to the body."></canvas>
   <canvas id="overlay" aria-hidden="true"></canvas>
   <div class="sceneTitle">
     <div class="live"><b></b><span id="state">Loading model</span></div>
@@ -64,6 +69,24 @@
     <button title="Zoom out" aria-label="Zoom out" data-zoom="-.2">−</button>
     <button title="Reset camera" aria-label="Reset camera" data-zoom="0"><i data-icon="fit"></i></button>
   </div>
+  <div id="cameraTools" aria-label="World camera">
+   <button id="freeCam" aria-pressed="false" title="Toggle free camera (C)">Free camera</button>
+   <button id="followCam" title="Focus character (F)">Focus</button>
+  </div>
+  <div id="flight" hidden>
+    <strong>Free camera</strong><span id="coordinates"></span>
+    <span>Drag to look · WASD to move · Q / E for height</span>
+  </div>
+  <div id="pad" hidden aria-label="Direction controls">
+   <button data-move="w" aria-label="Move forward">↑</button><button data-move="a" aria-label="Move left">←</button>
+   <button data-move="s" aria-label="Move back">↓</button><button data-move="d" aria-label="Move right">→</button>
+   <button data-move="e" aria-label="Raise camera">＋</button><button data-move="q" aria-label="Lower camera">−</button>
+  </div>
+  <div class="transport" id="poseBar" hidden>
+    <button id="animatePose" aria-label="Preview animation"><i data-icon="play"></i></button>
+    <span>A</span><input type="range" id="poseTime" min="0" max="100" aria-label="Preview between poses"><span>B</span>
+    <select id="poseSpeed" aria-label="Pose preview speed"><option value=".5">0.5×</option><option value="1" selected>1×</option><option value="2">2×</option></select>
+  </div>
   <div id="legend" hidden><span>Positive</span><span>Negative</span>Width shows weight strength</div>
   <div id="loading">Loading body and physics…</div>
   <div id="groupHud" hidden>
@@ -84,6 +107,11 @@
   </div>
  </section>
  <aside id="studio">
+  <div id="worldTabs" role="group" aria-label="World tools">
+   <button data-tool="studio" aria-pressed="true">Train</button>
+   <button data-tool="control" aria-pressed="false">Control</button>
+   <button data-tool="build" aria-pressed="false">Build</button>
+  </div>
   <div id="characters">
    <div class="row"><label for="character">Character</label><button id="newCharacter">+ New character</button></div>
    <div id="characterCard">
@@ -93,6 +121,50 @@
    </div>
    <p id="profileError" role="status" hidden></p>
   </div>
+  <section id="perform" hidden>
+    <h2>Control character</h2>
+    <p id="driveHint">Walk with WASD, the arrow keys or the on-screen pad. Move to interrupt a skill.</p>
+    <div class="row"><label for="stride">Walk speed</label><output id="speedLabel"></output></div>
+    <input id="stride" type="range" min="0.4" max="1.6" step="0.1" value="1">
+    <div class="row"><strong>Perform a skill</strong><label class="check"><input id="repeatSkill" type="checkbox"> Loop</label></div>
+    <div id="actionsList"></div>
+    <button id="rest" class="secondary">Stop movement</button>
+    <div class="row"><span id="position"></span><button id="respawn">Return to start</button></div>
+    <button id="standHere" hidden>Stand here</button>
+    <p id="controlMessage" role="status"></p>
+  </section>
+  <section id="builder" hidden>
+    <div class="heading"><h2>Build your park</h2><button id="undoBuild" title="Undo last change" aria-label="Undo last change" disabled><i data-icon="undo"></i></button></div>
+    <div class="row"><strong id="sizeText"></strong><button id="expand">+ Extend world</button></div>
+    <p>Choose an object and tap the ground to place it. Drag to orbit, right-drag or use two fingers to pan.</p>
+    <div id="objects"></div>
+    <div class="row"><label for="placed">Placed objects</label><button id="centerObject">Focus object</button></div>
+    <select id="placed"></select>
+    <div id="propEdit" hidden>
+     <div class="row"><label for="turnProp">Rotation</label><output id="angleText"></output></div>
+     <input id="turnProp" type="range" min="0" max="360" value="0" step="5">
+     <div class="row"><label for="scaleProp">Scale</label><output id="scaleText"></output></div>
+     <input id="scaleProp" type="range" min="0.5" max="3" value="1" step="0.1">
+     <div id="propActions"><button id="moveProp">Move</button><button id="copyProp">Copy</button><button id="deleteProp">Remove</button></div>
+    </div>
+    <p id="buildNote" role="status"></p>
+    <div class="row"><button id="worldExport">Export world</button><button id="worldImport">Import world</button></div>
+    <input id="worldFile" type="file" accept="application/json,.json" hidden>
+  </section>
+  <section id="posePanel" hidden>
+    <div class="heading"><h2>Pose in 3D</h2><button id="exitPose">Cancel</button></div>
+    <p>Drag a joint on the model or use the sliders. Set both poses, then press play to preview the movement.</p>
+    <div id="poseFrames"><button data-frame="0">Pose A</button><button data-frame="1">Pose B</button></div>
+    <div class="row"><label for="posePart">Body part</label><button id="neutralPose">Relax pose</button></div>
+    <select id="posePart"></select><div id="poseSliders"></div>
+    <div class="row"><button id="poseUndo">Undo</button><button id="clonePose">Copy to A</button></div>
+    <div id="poseOptions"><label class="check"><input type="checkbox" id="bothFrames"> Score both poses</label>
+      <div class="row"><button id="scorePositive">Reward pose</button><button id="scoreNegative">Penalize pose</button></div>
+    </div>
+    <button id="usePose" class="primary" hidden>Use this pose</button>
+    <p id="poseNote" role="status"></p>
+  </section>
+  <div id="regularTools">
   <div class="heading"><h2 id="panelTitle">Training studio</h2><button id="undo" title="Undo last training" aria-label="Undo last training" disabled><i data-icon="undo"></i></button></div>
   <div class="row"><label for="skill">Skill</label><button id="add">+ New skill</button></div>
   <select id="skill"></select>
@@ -132,6 +204,7 @@
    <div class="row"><label for="task">Reward goal</label><button id="newGoal">+ New goal</button></div>
    <select id="task"><optgroup label="Built-in goals"><option value="lift">Raise both arms</option><option value="squat">Squat symmetrically</option><option value="step">Alternate knees</option><option value="bow">Bow forward</option></optgroup><optgroup id="customGoals" label="My goals" hidden></optgroup></select>
    <p id="objective"></p>
+   <button id="designPose" class="secondary">Pose model in 3D</button>
    <div id="ratePose">
      <p>Pause or scrub to a pose to make it a goal.</p>
      <div class="row"><button id="likePose">Reward pose</button><button id="avoidPose">Penalize pose</button></div>
@@ -158,6 +231,7 @@
     <p id="notice" role="status">Loading shared weights…</p>
     <button id="train" class="primary" disabled><i data-icon="train"></i><span>Train skill</span></button>
     <div id="source"><i data-icon="branch"></i><span id="revision"></span></div>
+  </div>
   </div>
   </div>
  </aside>
@@ -212,6 +286,7 @@
        <select class="sensor" aria-label="Measurement"></select>
        <select class="period" aria-label="When to measure"></select>
      </div>
+     <button class="designRule secondary" type="button" hidden>Edit pose in 3D</button>
      <p class="poseHint" hidden>Captured 18 joint angles. An exact match has zero error. Use Near 0° to score similar poses.</p>
      <div class="criteria">
        <select class="operator" aria-label="Condition"></select>
@@ -245,6 +320,10 @@
  </form>
  <article id="guide" hidden>
   <p><strong>Characters</strong> have separate trained movements, neuron edits and Evolve histories in this browser. Edit the character to change its brain size or choose a self-contained skinned GLB. The model follows the standard physical body. The group view uses lighter stand-ins. Export a character to share its local skills and neuron settings. Import creates a new profile.</p>
+  <p><strong>Pose model in 3D</strong> in Reward opens an animated preview. Drag the markers and fine-tune joint angles in A and B. Scrub to capture an intermediate pose, or score both endpoints. Preview poses can be unbalanced. Training uses the physical body to try to match them.</p>
+  <p><strong>Control</strong> moves your character with WASD, arrows or touch. Number keys 1–9 perform skills, and Space stops. Assisted travel steers the character and briefly supports balance as you stop. Your motor network drives the gait and skills.</p>
+  <p><strong>Free camera</strong> or C lets you look around by dragging. Use WASD or the pad to fly, Q and E to change height, and F to focus the character. Right-drag, shift-drag or two fingers pan. Scroll or pinch to zoom.</p>
+  <p><strong>Build</strong> adds objects to the park. Place, select, move, copy, turn, resize or remove them. Extend the boundaries to explore farther. The park saves locally for all your characters. Solid objects block assisted travel using simple footprints. The training simulator and Evolve use an open flat floor.</p>
   <p><strong>World</strong> lets you rotate the character, pick a joint group from the studio and scrub the motion from A to B. Scroll to zoom. Click the person to open Brain. The park panorama surrounds a flat physical surface. Push applies 105 N to the torso for 0.12 seconds. Switch motors off to see gravity take over. Restart resets the body and enables the motors. Neuron edits stay until you reset them.</p>
   <p><strong>Teach</strong> fits the model to both example poses. Sliders give the controller a target to hold. Joint limits and balance affect the result. Pose match scores the learned targets. Train skill saves learned weights in this browser. Play runs the learned motion.</p>
   <p><strong>Reward</strong> tests variations of the movement weights in separate physics trials. Create a goal to reward or penalize measured outcomes. For example, reward a high right hand at pose B and penalize falling at any time. All the points for a custom goal come from your rules.</p>

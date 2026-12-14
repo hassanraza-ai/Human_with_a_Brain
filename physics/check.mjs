@@ -78,3 +78,41 @@ body.advance(wave);
 assert.equal(body.drives[0].units[strongest], 0);
 assert.ok(Math.abs(body.values[0] - reference) > 1e-6);
 console.log('Passed contact, recovery, fall, motor shutdown and single neuron intervention tests.');
+
+// Pose authoring must never move or advance the running character.
+body.reset();
+hold(1);
+const before = [...body.root, ...body.values, body.status().time];
+const preview = body.spawn();
+const angles = rest.slice();
+angles[0] = Math.PI / 2;
+const sample = preview.previewPose(angles, 3, -5);
+assert.equal(sample.root[0], 3);
+assert.equal(sample.root[2], -5);
+assert.ok(Math.abs(sample.root[1] - 0.1) < 0.01);
+assert.ok(Math.abs(sample.values[0] * 2.3 - angles[0]) < 1e-8);
+assert.deepEqual([...body.root, ...body.values, body.status().time], before);
+assert.equal(body.ranges.length, Motor.size);
+
+// Test assisted turns at walking speed, then execute a saved skill there.
+for (const speed of [0.4, 1, 1.6]) {
+  body.reset();
+  for (let i = 0; i < steps(8); i++) {
+    const duration = 1.24 / speed;
+    const t = 1 - Math.abs((2 * ((i * body.stepSize) % duration)) / duration - 1);
+    body.advance(Motor.forward(bank, 'March', t * t * (3 - 2 * t)).target, 1);
+    const turn = i < steps(0.5) ? Math.PI / steps(0.5) : 0;
+    body.steer(0, -speed * body.stepSize, turn);
+    assert.ok(body.status().height > 0.65, 'Lost balance while steering at ' + speed);
+  }
+  assert.ok(body.root[2] < -6 * speed);
+  assert.ok(Math.abs(Math.hypot(...body.root.slice(3)) - 1) < 1e-6);
+  for (let i = 0; i < steps(3); i++) {
+    const support = Math.min(1, Math.max(0, (1.5 - i * body.stepSize) * 2));
+    body.advance(rest, support);
+    assert.ok(body.status().height > 0.65, 'Lost balance on stopping');
+  }
+  for (let i = 0; i < steps(1); i++) body.advance(wave);
+  assert.ok(body.status().height > 0.8 && body.values[0] > 0.25);
+}
+console.log('Passed pose isolation, assisted travel and saved motor activation.');

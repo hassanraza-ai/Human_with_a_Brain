@@ -30,20 +30,24 @@ async function daylight(renderer, world, floor) {
       uniform sampler2D park;
       uniform float ground;
       uniform float heading;
-      void main(){
-        vec3 d = normalize(direction);
-        if (d.y < 0.) {
-          vec3 point = cameraPosition + d * ((ground-cameraPosition.y)/d.y);
-          vec3 surface = normalize(vec3(point.x+.45, -1.85, point.z - 1.9));
-          d = normalize(mix(d,surface,smoothstep(.02,.16,-d.y)));
-        }
+      vec3 samplePark(vec3 d, float blur) {
         vec2 uv = vec2(atan(d.x,-d.z) * 0.15915494 + heading, .5 + asin(clamp(d.y,-1.,1.)) * .31830989);
-        // Keep the distant trees and clouds slightly out of focus.
-        float blur = 1.95 * smoothstep(-.62,-.10,d.y);
         vec2 gradientX=dFdx(uv),gradientY=dFdy(uv);
         gradientX.x -= round(gradientX.x);
         gradientY.x -= round(gradientY.x);
-        gl_FragColor=vec4(textureGrad(park,uv,gradientX*exp2(blur),gradientY*exp2(blur)).rgb,1.);
+        return textureGrad(park,uv,gradientX*exp2(blur),gradientY*exp2(blur)).rgb;
+      }
+      void main(){
+        vec3 d = normalize(direction);
+        vec3 point = cameraPosition + d * ((ground-cameraPosition.y)/min(-.01,d.y));
+        // Mirror a patch of meadow so the ground stays detailed away from spawn.
+        vec2 turf = 3. - abs(mod(point.xz + vec2(3.45, 1.1),12.)-6.);
+        vec3 surface = normalize(vec3(turf.x, -1.85, turf.y));
+        // Blend the two colors at the horizon. Interpolating directions
+        // instead would stretch the treeline whenever the camera moves.
+        vec3 distant = samplePark(d, 1.95);
+        vec3 grass = samplePark(surface, 1.45*smoothstep(-.42,-.06,d.y));
+        gl_FragColor=vec4(mix(distant, grass, smoothstep(.055,.22,-d.y)),1.);
       }`,
     }),
   );
@@ -62,7 +66,7 @@ async function daylight(renderer, world, floor) {
   shadow.normalBias = 0.006;
   shadow.bias = -0.00022;
   shadow.radius = 2.5;
-  world.add(sun);
+  world.add(sun, sun.target);
   const bounce = new T.DirectionalLight(0xfffcf0, 0.82);
   bounce.position.set(2.8, 3, -3);
   world.add(bounce);
@@ -79,7 +83,7 @@ async function daylight(renderer, world, floor) {
         'gl_FragColor=vec4(.012,.022,.037,.54*(1.-getShadowMask()));',
       );
   };
-  const plane = new T.Mesh(new T.PlaneGeometry(16, 16), catcher);
+  const plane = new T.Mesh(new T.PlaneGeometry(200, 200), catcher);
   plane.rotation.x = -Math.PI / 2;
   plane.position.y = floor;
   plane.receiveShadow = true;
@@ -93,7 +97,7 @@ async function createWorld(canvas, overlay, select) {
   const renderer = new T.WebGLRenderer({ canvas, antialias: true, alpha: true });
   const world = new T.Scene(),
     brain = new T.Scene();
-  const camera = new T.PerspectiveCamera(33, 1, 0.02, 80);
+  const camera = new T.PerspectiveCamera(33, 1, 0.02, 350);
   const ctx = overlay.getContext('2d');
   const center = new T.Vector3(0, 0.843, 0.045);
   const floor = -0.822;
@@ -260,17 +264,10 @@ async function createWorld(canvas, overlay, select) {
     dirty = true;
   }
   function frame(root) {
+    if (!mode) return park.frame(root);
     const [yaw, pitch, zoom] = views[mode];
-    const radius = mode ? Math.max(0.37, 0.397 / camera.aspect) : Math.max(4.12, 2.76 / camera.aspect);
-    const target = mode
-      ? center
-      : new T.Vector3(
-          root[0],
-          0.018 +
-            Math.min(0, root[1] + 0.24) * 0.72 +
-            Math.max(0, zoom - 1) * 0.33 * Motor.clamp((root[1] + 0.48) * 2, 0, 1),
-          root[2],
-        );
+    const radius = Math.max(0.37, 0.397 / camera.aspect);
+    const target = center;
     camera.position
       .set(Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), Math.cos(yaw) * Math.cos(pitch))
       .multiplyScalar(radius / zoom)
@@ -281,6 +278,15 @@ async function createWorld(canvas, overlay, select) {
   function project(point) {
     point.project(camera);
     return { x: panel + ((point.x + 1) * (width - panel)) / 2, y: ((1 - point.y) * height) / 2 };
+  }
+  function locate(name, state) {
+    const bone = avatar.bones[name] || (name === 'spine03' && avatar.bones.spine04);
+    if (!bone) return null;
+    if (state) pose(avatar, state.values, state.root);
+    const p = bone.getWorldPosition(new T.Vector3());
+    if (name === 'head')
+      p.add(new T.Vector3(0, 0.12, 0.09).applyQuaternion(bone.getWorldQuaternion(new T.Quaternion())));
+    return project(p);
   }
   function graph(state) {
     nodes = [];
@@ -430,6 +436,7 @@ async function createWorld(canvas, overlay, select) {
       }
     }
     ctx.clearRect(0, 0, width, height);
+    if (!mode && PoseEditor.active) PoseEditor.paint(ctx, locate, width);
     if (mode) {
       ctx.save();
       ctx.beginPath();
@@ -544,11 +551,13 @@ async function createWorld(canvas, overlay, select) {
     focus = units[next].index;
   };
   canvas.onpointerdown = (e) => {
+    if (!mode) return park.down(e);
     if (!e.isPrimary) return;
     drag = { x: e.clientX, y: e.clientY, moved: false };
     canvas.setPointerCapture(e.pointerId);
   };
   canvas.onpointermove = (e) => {
+    if (!mode) return park.move(e);
     if (!drag) {
       if (mode === 1) hover = e.offsetX < panel ? -1 : pick(e.offsetX, e.offsetY);
       return;
@@ -564,13 +573,31 @@ async function createWorld(canvas, overlay, select) {
     dirty = true;
   };
   canvas.onpointerup = (e) => {
+    if (!mode) return park.up(e);
     if (drag && !drag.moved) click(e.offsetX, e.offsetY);
   };
-  canvas.onlostpointercapture = () => (drag = null);
+  canvas.onlostpointercapture = canvas.onpointercancel = (e) => {
+    if (!mode) park.up(e);
+    drag = null;
+  };
   canvas.onpointerleave = () => (hover = -1);
   wheelZoom(canvas, (factor) => {
+    if (!mode) return park.zoom(factor);
     views[mode][2] = Motor.clamp(views[mode][2] * factor, 0.65, 2.6);
     dirty = true;
+  });
+  const park = createPark({
+    world,
+    camera,
+    canvas,
+    views,
+    sun,
+    floor,
+    locate,
+    click,
+    dirty: () => {
+      dirty = true;
+    },
   });
   const crowd = createCrowd({
     world,
@@ -588,6 +615,7 @@ async function createWorld(canvas, overlay, select) {
   resize();
   return {
     draw,
+    park,
     crowd,
     drawGroup(population, changed) {
       if (changed || dirty) crowd.draw(population, width, height);
@@ -621,6 +649,7 @@ async function createWorld(canvas, overlay, select) {
     view(id) {
       const wasBrain = mode === 1;
       mode = id;
+      park.show(id === 0);
       if (wasBrain !== (mode === 1)) resize();
       const group = mode === 2;
       avatar.human.visible = shade.visible = !group;
@@ -641,6 +670,7 @@ async function createWorld(canvas, overlay, select) {
       dirty = true;
     },
     zoom(amount) {
+      if (!mode) return amount ? park.zoom(1 + amount) : park.focus();
       if (amount) views[mode][2] = Motor.clamp(views[mode][2] + amount, 0.65, 2.6);
       else if (mode === 2) {
         crowd.focus(-1);
