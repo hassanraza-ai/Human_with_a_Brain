@@ -1662,3 +1662,368 @@ option {
   font-size: 12px;
   margin: 10px 0;
 }
+
+/* World modes and touch navigation */
+#regularTools {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+}
+#worldTabs,
+#poseFrames {
+  display: flex;
+  gap: 4px;
+  background: #081220;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 4px;
+  margin-bottom: 16px;
+}
+#worldTabs button,
+#poseFrames button {
+  flex: 1;
+  min-height: 33px;
+  font-size: 13px;
+  color: #afc1da;
+}
+#worldTabs [aria-pressed='true'],
+#poseFrames [aria-pressed='true'] {
+  background: #20445b;
+  box-shadow: inset 0 0 0 1px #347084;
+  color: #a2f5ff;
+  font-weight: bold;
+}
+#cameraTools,
+#pad {
+  position: absolute;
+  background: #0c1727e8;
+  border: 1px solid #ffffff30;
+  border-radius: 13px;
+  padding: 4px;
+  font-size: 12px;
+}
+#cameraTools {
+  display: flex;
+  align-items: center;
+  right: 82px;
+  top: 25px;
+}
+#cameraTools button {
+  min-height: 32px;
+}
+#freeCam[aria-pressed='true'],
+#pad .held {
+  background: var(--cyan);
+  color: #062136;
+}
+#pad {
+  left: 24px;
+  bottom: 104px;
+  display: grid;
+  grid-template-columns: repeat(3, 43px);
+  gap: 4px;
+  touch-action: none;
+  user-select: none;
+}
+.no-bar #pad {
+  bottom: 24px;
+}
+#pad button {
+  height: 43px;
+  background: #22344d;
+  font-size: 22px;
+  touch-action: none;
+  -webkit-touch-callout: none;
+}
+[data-move='w'] {
+  grid-area: 1/2;
+}
+[data-move='a'] {
+  grid-area: 2/1;
+}
+[data-move='s'] {
+  grid-area: 2/2;
+}
+[data-move='d'] {
+  grid-area: 2/3;
+}
+[data-move='e'] {
+  grid-area: 1/3;
+}
+[data-move='q'] {
+  grid-area: 1/1;
+}
+#animatePose {
+  flex: none;
+  border-radius: 50%;
+  background: var(--cyan);
+  color: #092634;
+  width: 40px;
+  height: 40px;
+}
+#poseSpeed {
+  width: auto;
+  padding: 6px 8px;
+}
+#posePanel p,
+#perform p,
+#builder p {
+  margin: 10px 0 16px;
+  line-height: 1.55;
+}
+#perform label.check,
+#poseOptions label.check {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.check input[type='checkbox'] {
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  accent-color: var(--cyan);
+}
+#poseSliders label,
+#propEdit label {
+  margin-top: 12px;
+}
+#stride,
+#poseSliders,
+#propEdit {
+  margin-bottom: 16px;
+}
+#poseOptions {
+  border-top: 1px solid var(--line);
+  margin-top: 12px;
+  padding-top: 16px;
+}
+#poseOptions .row {
+  gap: 6px;
+  margin-top: 12px;
+}
+#poseOptions button {
+  font-size: 13px;
+  min-height: 40px;
+  flex: 1;
+}
+#scorePositive {
+  background: #123a37;
+  color: #81f1cf;
+}
+#scoreNegative {
+  background: #412537;
+  color: #ffacca;
+}
+#usePose {
+  width: 100%;
+  margin-top: 12px;
+}
+#poseUndo,
+#exitPose {
+  color: var(--muted);
+}
+#designPose,
+.designRule,
+#rest {
+  width: 100%;
+  background: #112d42;
+  border: 1px solid #285b72;
+  color: #91f0ff;
+  font-size: 13px;
+  margin: 10px 0;
+}
+#builder #expand {
+  color: var(--accent);
+}
+#objects,
+#actionsList,
+#propActions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 7px;
+  margin: 9px 0 16px;
+}
+#actionsList {
+  margin-bottom: 4px;
+}
+#propActions {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  margin-top: 16px;
+}
+#objects button,
+#actionsList button,
+#propActions button {
+  padding: 7px 10px;
+  background: #16263b;
+  border: 1px solid #30445e;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+  min-height: 39px;
+}
+#actionsList button {
+  justify-content: flex-start;
+  text-align: left;
+}
+#actionsList kbd {
+  font:
+    12px Inter,
+    sans-serif;
+  color: #c2cfe1;
+  background: #091321;
+  border-radius: 5px;
+  padding: 3px 6px;
+}
+#propActions #deleteProp {
+  color: #ffa4ad;
+}
+#studio :is(#actionsList, #objects, #propActions) button:is(:hover, [aria-pressed='true']),
+#designPose:hover,
+.designRule:hover {
+  background: #153b4b;
+  color: var(--cyan);
+  border-color: #4098ac;
+}
+#controlMessage,
+#buildNote {
+  color: var(--accent);
+  font-size: 12px;
+  min-height: 18px;
+  overflow-wrap: anywhere;
+}
+#position {
+  font-size: 12px;
+  color: var(--muted);
+}
+#placed {
+  max-width: 100%;
+}
+@media (max-width: 1040px) {
+  #cameraTools {
+    right: 22px;
+    top: 156px;
+    flex-direction: column;
+  }
+}
+@media (max-width: 800px) {
+  #worldTabs {
+    margin-bottom: 10px;
+  }
+  #cameraTools {
+    right: 10px;
+    top: 118px;
+    padding: 3px;
+  }
+  #cameraTools button {
+    min-height: 30px;
+    padding: 0 7px;
+    font-size: 11px;
+  }
+  #pad {
+    left: 10px;
+    bottom: 64px;
+    grid-template-columns: repeat(3, 37px);
+  }
+  .no-bar #pad {
+    bottom: 12px;
+  }
+  #pad button {
+    height: 37px;
+    min-height: 37px;
+  }
+  #animatePose {
+    width: 32px;
+    min-height: 32px;
+    height: 32px;
+  }
+  #poseSpeed {
+    font-size: 12px;
+  }
+  #poseSliders {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 2px 18px;
+  }
+  #poseSliders label {
+    grid-row: 1;
+  }
+  #poseSliders label:nth-of-type(3),
+  #poseSliders label:nth-of-type(4) {
+    grid-row: 3;
+  }
+  #posePanel p,
+  #perform p,
+  #builder p {
+    margin: 6px 0 11px;
+  }
+  #studio :is(button, select, input) {
+    scroll-margin-top: clamp(322px, 50svh, 535px);
+  }
+}
+
+#actionsList .learned small {
+  display: block;
+  color: var(--accent);
+  font-size: 11px;
+  margin-top: 2px;
+}
+@media (max-width: 800px) {
+  #scene:has(#poseBar:not([hidden])) #cameraTools {
+    top: 10px;
+    right: auto;
+    left: 10px;
+  }
+  #perform h2 {
+    font-size: 18px;
+  }
+  #perform #driveHint {
+    margin: 4px 0;
+  }
+  #perform #stride {
+    margin-bottom: 8px;
+  }
+  #perform #actionsList {
+    margin-top: 4px;
+  }
+}
+
+#flight {
+  position: absolute;
+  top: 25px;
+  left: 22px;
+  background: #0c1727e6;
+  border: 1px solid #ffffff30;
+  border-radius: 12px;
+  padding: 12px 15px;
+  display: grid;
+  gap: 6px;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
+}
+#flight strong {
+  color: var(--cyan);
+}
+#flight span:last-child {
+  font-size: 11px;
+  color: #c4d6ea;
+}
+#standHere {
+  background: #213e50;
+  color: var(--cyan);
+}
+@media (max-width: 800px) {
+  #flight {
+    top: 10px;
+    left: 10px;
+    font-size: 11px;
+    padding: 8px 10px;
+  }
+  #flight span:last-child {
+    display: none;
+  }
+  #scene.flying:has(#poseBar:not([hidden])) #cameraTools {
+    left: auto;
+    right: 10px;
+    top: 118px;
+  }
+}

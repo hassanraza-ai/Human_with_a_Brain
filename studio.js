@@ -85,6 +85,7 @@ function refreshBank() {
   bank = new Map([...main, ...local]);
   $('#skill').replaceChildren(...[...bank.keys()].map((name) => new Option(name, name)));
   $('#skill').value = skill;
+  WorldMode.skills();
 }
 function goal() {
   if (!goals.has(skill)) goals.set(skill, Motor.decode(bank.get(skill)));
@@ -179,16 +180,17 @@ function resetBody() {
   motors(true);
   accumulator = 0;
 }
-function changeSkill(name) {
-  resetBody();
+function changeSkill(name, cycle = null) {
+  if (cycle === null) resetBody();
   skill = name;
   Characters.remember(name);
   $('#skill').value = skill;
   $('#title').textContent = skill;
-  phase = pose = 0;
-  direction = 1;
+  pose = 0;
+  phase = cycle === null ? 0 : 1 - Math.abs(2 * cycle - 1);
+  direction = cycle >= 0.5 ? -1 : 1;
   editing = false;
-  playback(!reduced.matches);
+  playback(!reduced.matches || cycle !== null);
   joints();
   resetMetrics();
   source();
@@ -246,7 +248,7 @@ function setView(id, automatic = false) {
   $('#worldView').setAttribute('aria-pressed', id === 0);
   $('#brainView').setAttribute('aria-pressed', id === 1);
   $('#legend').hidden = id !== 1;
-  $('#physical').hidden = !!id;
+  WorldMode.view(id);
   $('#readout').textContent = id ? 'Select a neuron' : 'Click the character to inspect its brain';
 }
 function busy(lock) {
@@ -362,6 +364,10 @@ function frame(now) {
   previous = now;
   if (evolution.active) {
     evolution.draw(dt, now);
+    requestAnimationFrame(frame);
+    return;
+  }
+  if (WorldMode.draw(dt)) {
     requestAnimationFrame(frame);
     return;
   }
@@ -508,6 +514,8 @@ function adoptWinner(title, weights) {
   );
 }
 function wire() {
+  PoseEditor.init();
+  WorldMode.init();
   evolution = watchEvolution(scene, body, adoptWinner);
   $('#studyAgent').onclick = () => {
     const pop = evolution.population;
@@ -613,10 +621,16 @@ function wire() {
     $('#modal').close();
   };
   document.addEventListener('keydown', (e) => {
-    if (e.repeat || $('#modal').open || e.target.matches('select,button,input,textarea,a')) return;
+    if (
+      e.defaultPrevented ||
+      e.repeat ||
+      $('#modal').open ||
+      e.target.matches('select,button,input,textarea,a')
+    )
+      return;
     if (e.code === 'Space') {
       e.preventDefault();
-      $(evolution.active ? '#pauseGroup' : '#play').click();
+      if (!WorldMode.space()) $(evolution.active ? '#pauseGroup' : '#play').click();
     }
   });
   reduced.onchange = () => {
