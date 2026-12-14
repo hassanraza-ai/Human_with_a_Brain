@@ -10,6 +10,8 @@
 <script defer src="three.js"></script>
 <script defer src="rig.js"></script>
 <script defer src="motor.js"></script>
+<script defer src="rewards.js"></script>
+<script defer src="goal-editor.js"></script>
 <script defer src="shared.js"></script>
 <script defer src="world.js"></script>
 <script defer src="physics.js"></script>
@@ -127,10 +129,23 @@
    <div id="joints"></div>
   </div>
   <div id="reward" hidden>
-   <p>Test changes in the simulator. Keep moves that score higher on the goal while staying upright.</p>
-   <label for="task">Reward goal</label>
-   <select id="task"><option value="lift">Raise both arms</option><option value="squat">Squat symmetrically</option><option value="step">Alternate knees</option><option value="bow">Bow forward</option></select>
+   <div class="row"><label for="task">Reward goal</label><button id="newGoal">+ New goal</button></div>
+   <select id="task"><optgroup label="Built-in goals"><option value="lift">Raise both arms</option><option value="squat">Squat symmetrically</option><option value="step">Alternate knees</option><option value="bow">Bow forward</option></optgroup><optgroup id="customGoals" label="My goals" hidden></optgroup></select>
    <p id="objective"></p>
+   <div id="ratePose">
+     <p>Pause or scrub to a pose to make it a goal.</p>
+     <div class="row"><button id="likePose">Reward pose</button><button id="avoidPose">Penalize pose</button></div>
+   </div>
+   <div id="goalPanel" hidden>
+     <div class="row"><strong id="reportTitle">Scoring rules</strong><button id="editGoal">Edit goal</button></div>
+     <div id="breakdown"></div>
+     <div id="totals" hidden>
+       <div>Reward <output id="positiveTotal"></output></div>
+       <div>Penalty <output id="negativeTotal"></output></div>
+       <div>Net points <output id="netTotal"></output></div>
+     </div>
+     <div id="goalActions"><button id="testGoal">Score move</button><button id="groupGoal">Train in Evolve</button></div>
+   </div>
   </div>
   <div id="explore" hidden>
     <p>Try random variations in the simulator. Keep new movements that differ from familiar skills while staying upright.</p>
@@ -149,6 +164,7 @@
  <aside id="evolution" hidden>
    <div class="heading"><h2>AI evolution</h2><button id="newRun" title="New population" aria-label="New population"><i data-icon="reset"></i></button></div>
    <p id="evoName"></p>
+   <select id="evoGoal" aria-label="Evolution goal" hidden></select>
    <div class="row"><strong id="challenge"></strong><span id="wins"></span></div>
    <p id="objectiveText">12 agents learn to reach two gold targets and stay upright. Green means the hand is in range.</p>
    <div class="row stats">
@@ -161,8 +177,8 @@
     <polyline id="meanLine" stroke="#8fafff"/>
     <polyline id="bestLine" stroke="#5ce4be"/>
    </svg>
-   <div class="row" id="plotAxis"><span>First attempt</span><span>Latest</span></div>
-   <div class="row"><strong>Distance to target</strong><button id="showAll">Show all</button></div>
+   <div class="row" id="plotAxis"><span id="firstAttempt">First attempt</span><span>Latest</span></div>
+   <div class="row"><strong id="rosterLabel">Distance to target</strong><button id="showAll">Show all</button></div>
    <div id="roster"></div>
    <button id="studyAgent" hidden>Save agent &amp; open Brain</button>
    <p id="hint">Select an agent for a closer look.</p>
@@ -176,6 +192,38 @@
 </main>
 <dialog id="modal">
  <div class="heading"><h2 id="dialogTitle"></h2><button aria-label="Close" id="close">×</button></div>
+ <form id="goalEditor" hidden>
+   <label for="goalName">Goal name</label>
+   <input id="goalName" maxlength="32" placeholder="High reach" required autocomplete="off">
+   <p>Choose what earns points and what costs points. Training tries to maximize the total.</p>
+   <div id="rules"></div>
+   <div id="addRules"><button type="button" id="addReward">+ Add reward</button><button type="button" id="addPenalty">+ Add penalty</button></div>
+   <p id="scoreHint">Above and below give half the points at the threshold. Near gives full points at the target. Falling scores once if it happens during the selected period.</p>
+   <p role="alert" id="goalError"></p>
+   <div class="goalFooter"><button type="button" id="deleteGoal">Delete</button><button id="saveGoal" class="primary">Save goal</button></div>
+ </form>
+ <template id="ruleTemplate">
+   <fieldset class="rule">
+     <div class="ruleHeading"><select aria-label="Rule type" class="kind"><option value="1">Reward</option><option value="-1">Penalty</option></select>
+       <label>Points <input type="number" class="points" required min="1" max="100" step="1"></label>
+       <button type="button" class="removeRule" aria-label="Remove rule" title="Remove rule">×</button>
+     </div>
+     <div class="measureRow">
+       <select class="sensor" aria-label="Measurement"></select>
+       <select class="period" aria-label="When to measure"></select>
+     </div>
+     <p class="poseHint" hidden>Captured 18 joint angles. An exact match has zero error. Use Near 0° to score similar poses.</p>
+     <div class="criteria">
+       <select class="operator" aria-label="Condition"></select>
+       <label><input class="threshold" type="number" aria-label="Target" step="any" required><span class="unit"></span></label>
+       <button class="capture" type="button">Use current</button>
+     </div>
+   </fieldset>
+ </template>
+ <article id="removeGoal" hidden>
+   <p id="removeText"></p>
+   <div class="goalFooter"><button id="cancelRemove">Cancel</button><button id="confirmRemove">Delete goal</button></div>
+ </article>
  <form id="profileForm" hidden>
    <label for="profileName">Character name</label><input id="profileName" maxlength="32" required autocomplete="off" placeholder="Choose a name">
    <label for="brainSize">Motor neurons</label>
@@ -191,7 +239,7 @@
     <button type="button" id="importProfile">Import character</button>
     <input type="file" id="jsonFile" accept=".json,application/json" hidden>
    </div>
-   <p>Saved in this browser. Character files share your local skills and neuron settings. Models stay on this device.</p>
+   <p>Saved in this browser. Character files include your skills, custom goals and neuron settings. Models stay on this device.</p>
    <p role="alert" id="formError"></p>
    <button id="saveProfile" class="primary">Save character</button>
  </form>
@@ -199,8 +247,13 @@
   <p><strong>Characters</strong> have separate trained movements, neuron edits and Evolve histories in this browser. Edit the character to change its brain size or choose a self-contained skinned GLB. The model follows the standard physical body. The group view uses lighter stand-ins. Export a character to share its local skills and neuron settings. Import creates a new profile.</p>
   <p><strong>World</strong> lets you rotate the character, pick a joint group from the studio and scrub the motion from A to B. Scroll to zoom. Click the person to open Brain. The park panorama surrounds a flat physical surface. Push applies 105 N to the torso for 0.12 seconds. Switch motors off to see gravity take over. Restart resets the body and enables the motors. Neuron edits stay until you reset them.</p>
   <p><strong>Teach</strong> fits the model to both example poses. Sliders give the controller a target to hold. Joint limits and balance affect the result. Pose match scores the learned targets. Train skill saves learned weights in this browser. Play runs the learned motion.</p>
-  <p><strong>Reward</strong> tests two variations per step in separate physics trials, scoring the joint angles reached and penalizing loss of balance. <strong>Explore</strong> rewards novelty without a teacher. Undo restores the previous training run.</p>
-  <p><strong>Evolve</strong> starts 12 independent physics trials. Agents move their right hand to the first gold target, then their left hand to the next. Green means within 11.5 cm. Scores run from 0 to 100 and reward small hand errors over the last 150 milliseconds of each reach. Falling scores zero.</p>
+  <p><strong>Reward</strong> tests variations of the movement weights in separate physics trials. Create a goal to reward or penalize measured outcomes. For example, reward a high right hand at pose B and penalize falling at any time. All the points for a custom goal come from your rules.</p>
+  <p><strong>Reward pose</strong> and <strong>Penalize pose</strong> capture the simulated joint angles when you click. Save the new goal, then train. The score uses the root mean square error across all 18 joints. Add a captured pose error rule to any goal to combine postures with other measurements.</p>
+  <p><strong>Score move</strong> runs one A to B to A cycle from a standing start. Full cycle rules use the average over the movement. Pose rules average the last 150 milliseconds before reaching B or returning to A. Falling means the pelvis drops below 50 cm or tilts over about 69°. Use current copies a measurement from the displayed pose.</p>
+  <p><strong>Run reinforcement</strong> samples opposite changes to the 36 movement weights. Every four pairs, it also tries a combined update based on the score differences. The highest scoring tested movement is saved for the selected skill. Undo restores the previous version.</p>
+  <p><strong>Train in Evolve</strong> applies the same rules to 12 agents. Positive and negative scores both count. Switch to the reach challenges in the Evolve menu to return to automatic exploration.</p>
+  <p> <strong>Explore</strong> rewards novelty without a teacher. Undo restores the previous training run.</p>
+  <p><strong>Reach challenges</strong> in Evolve start 12 independent physics trials. Agents move their right hand to the first gold target, then their left hand to the next. Green means within 11.5 cm. Scores run from 0 to 100 and reward small hand errors over the last 150 milliseconds of each reach. Falling scores zero.</p>
   <p>The best policy survives. The next generation also has nine variations of the top three and two fresh explorers. The 36 movement weights change while the lower-level motor network stays fixed. A challenge changes after a successful trial from the fifth attempt onward, or after 14 attempts. Agents alternate between six practice challenges and new goals they set themselves. To set a goal, the group looks for hand positions it reached that are farthest from past targets. It remembers the best weights for each practice challenge. Lanes have separate physics, so agents cannot collide with each other.</p>
   <p>Learning runs while Evolve is visible. Tap a number or use the arrow keys on the field to follow one agent. Escape shows the group. Try winner in World saves a new local skill for playback, Brain inspection or contribution.</p>
   <p><strong>Brain</strong> shows blue skill and timing inputs, green motor neurons, violet feedback and gold targets and motor outputs. Click a green motor neuron or focus the canvas and use the left and right arrows to select a neuron. Adjust firing bias, change its output weight or silence it. The preview shows the body responding. When paused, a change advances the simulation briefly while holding the pose. The graph also counts input, timing and output nodes beyond the motor neurons you chose. Select a node for its current value or a connection for its exact weight. Cyan links are positive and pink links are negative. Thicker lines mean larger absolute weights.</p>

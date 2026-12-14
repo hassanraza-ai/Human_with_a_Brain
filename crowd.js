@@ -96,6 +96,7 @@ function createCrowd({ world, camera, renderer, ctx, human, shadow, pose, projec
     ctx.fill();
     ctx.fillStyle = '#fff';
     ctx.fillText(label, x, y + 0.7);
+    if (!target) return;
     // Project the same 3D location that is sampled by the fitness function.
     const t = project(new T.Vector3(a.x + target[0], target[1], a.z + target[2]));
     const r = Math.max(5.5 * scale, (a.foot.y - a.label.y) * 0.047);

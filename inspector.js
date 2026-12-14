@@ -8,6 +8,8 @@ const Inspector = (() => {
   const id = (c) => c.i + '/' + c.k;
   const label = (k) => 'Neuron ' + (k + 1);
   function changed() {
+    if (run?.custom) finish(true);
+    if (mode === 'reward' && GoalEditor.current()) resetMetrics();
     body.applyEdits();
     Characters.persist();
     refresh();

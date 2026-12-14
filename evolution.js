@@ -12,13 +12,14 @@ class Evolution {
     ['Out in front', [-0.34, 0.51, 0.54], [0.3, 0.67, 0.56]],
     ['Overhead', [-0.44, 1, 0.09], [0.52, 0.97, 0.18]],
   ];
-  constructor(source, checkpoint) {
+  constructor(source, checkpoint, goal = null) {
     this.stepSize = source.stepSize;
     this.half = Math.ceil(1.28 / this.stepSize);
     this.lanes = Array.from({ length: Evolution.size }, () => ({ body: source.spawn() }));
-    this.restart(checkpoint);
+    this.restart(checkpoint, goal);
   }
-  restart(checkpoint) {
+  restart(checkpoint, goal = this.goal) {
+    this.goal = goal;
     this.fraction = 0;
     this.generation = 1;
     this.round = 0;
@@ -27,7 +28,7 @@ class Evolution {
     this.discoveries = [];
     this.wins = 0;
 
-    if (Evolution.valid(checkpoint)) {
+    if (Evolution.valid(checkpoint, goal)) {
       const { generation, round, history, records, wins, discoveries, weights } = checkpoint;
       Object.assign(this, { generation, round, history, records, wins, discoveries });
       // A checkpoint always describes the start of the next trial.
@@ -35,13 +36,15 @@ class Evolution {
       this.start(weights);
     } else this.start(this.lanes.map(() => this.randomPolicy()));
   }
-  static valid(saved) {
+  static valid(saved, goal = null) {
     const validPolicy = (weights) => Motor.valid({ version: 1, skill: 'Reach', weights });
     const point = (p) =>
       Array.isArray(p) && p.length === 3 && p.every((x) => Number.isFinite(x) && Math.abs(x) <= 2);
-    const score = (n) => Number.isFinite(n) && n >= 0 && n <= 100;
+    const { min, max } = goal ? RewardModel.bounds(goal) : { min: 0, max: 100 };
+    const score = (n) => Number.isFinite(n) && n >= min - 1e-8 && n <= max + 1e-8;
     return (
       saved?.version === 1 &&
+      (goal ? saved.goal === goal.id && saved.round === 0 : !saved.goal) &&
       Number.isSafeInteger(saved.generation) &&
       saved.generation > 0 &&
       Number.isSafeInteger(saved.round) &&
@@ -52,7 +55,7 @@ class Evolution {
       saved.weights.length === this.size &&
       saved.weights.every(validPolicy) &&
       Array.isArray(saved.history) &&
-      saved.history.length < 14 &&
+      saved.history.length <= (goal ? 60 : 13) &&
       saved.history.every((h) => h && score(h.best) && score(h.mean)) &&
       Array.isArray(saved.records) &&
       saved.records.length === this.courses.length + 1 &&
@@ -73,6 +76,7 @@ class Evolution {
     return this.exploring ? Evolution.courses.length : (this.round / 2) % Evolution.courses.length;
   }
   get course() {
+    if (this.goal) return [this.goal.name];
     return this.exploring
       ? ['Discovery ' + Math.ceil(this.round / 2), ...this.discoveries.at(-1)]
       : Evolution.courses[this.courseIndex];
@@ -120,6 +124,7 @@ class Evolution {
     return this.step <= this.half ? 0 : 1;
   }
   get target() {
+    if (this.goal) return null;
     return this.course[1 + this.hand];
   }
   get progress() {
@@ -163,7 +168,8 @@ class Evolution {
         ]) {
           const parent = i < 5 || Motor.random() < 0.5 ? parents[0] : pick();
           for (let j = start; j < end; j++) {
-            const noise = (Motor.random() + Motor.random() - 1) * 2 * sigma * (j < 8 ? 1 : 0.18);
+            const noise =
+              (Motor.random() + Motor.random() - 1) * 2 * sigma * (j < 8 ? 1 : this.goal ? 0.55 : 0.18);
             genes[k + j] = Motor.clamp(parent[k + j] + noise, Motor.signed(j) ? -2.1 : 0, 2.1);
           }
         }
@@ -186,24 +192,25 @@ class Evolution {
       lane.hit = false;
       lane.fallen = false;
       lane.score = null;
+      lane.meter = this.goal ? RewardModel.meter(this.goal, this.half, this.stepSize) : null;
       lane.distance = null;
     });
   }
   simulate() {
     const step = ++this.step;
-    const p =
-      step <= this.half
-        ? Math.min(1, (step * this.stepSize) / 1.28)
-        : Math.max(0, 1 - ((step - this.half) * this.stepSize) / 1.28);
-    const phase = p * p * (3 - 2 * p);
+    const phase = RewardModel.phase(step, this.half, this.stepSize);
     const side = this.hand;
-    const [x, y, z] = this.target;
+    const target = this.target;
     const sampleCount = Math.round(0.15 / this.stepSize);
     for (const lane of this.lanes) {
       const body = lane.body;
       body.advance(Motor.forward(lane.policy, 'Reach', phase).target);
-      const root = body.root;
-      if (root[1] + 0.822 < 0.5 || root[4] ** 2 + root[6] ** 2 > 0.32) lane.fallen = true;
+      if (RewardModel.fallen(body)) lane.fallen = true;
+      if (this.goal) {
+        lane.meter.sample(body, step);
+        continue;
+      }
+      const [x, y, z] = target;
       const hand = body.hand(side);
       lane.distance = Math.hypot(hand[0] - x, hand[1] - y, hand[2] - z);
       lane.hit = lane.distance <= Evolution.radius && !lane.fallen;
@@ -217,6 +224,10 @@ class Evolution {
   }
   rank() {
     for (const lane of this.lanes) {
+      if (this.goal) {
+        lane.score = lane.meter.report().score;
+        continue;
+      }
       const [a, b] = lane.errors;
       lane.score = lane.fallen ? 0 : 100 * Math.exp(-(0.35 * (a + b) + 0.3 * Math.max(a, b)) / 0.38);
     }
@@ -233,7 +244,8 @@ class Evolution {
       best: winner.score,
       mean: this.lanes.reduce((n, l) => n + l.score, 0) / this.lanes.length,
     });
-    this.solved = !winner.fallen && winner.errors.every((e) => e <= Evolution.radius);
+    if (this.goal && this.history.length > 60) this.history.shift();
+    this.solved = !this.goal && !winner.fallen && winner.errors.every((e) => e <= Evolution.radius);
     this.rest = Math.round(0.48 / this.stepSize);
   }
   get championRecord() {
@@ -241,7 +253,7 @@ class Evolution {
   }
   next() {
     let parents = this.ranked.slice(0, 3).map((l) => l.weights);
-    if ((this.solved && this.history.length >= 5) || this.history.length >= 14) {
+    if (!this.goal && ((this.solved && this.history.length >= 5) || this.history.length >= 14)) {
       if (this.solved) this.wins++;
       this.round++;
       if (this.exploring) this.discover();
@@ -255,6 +267,7 @@ class Evolution {
   checkpoint() {
     return {
       version: 1,
+      ...(this.goal ? { goal: this.goal.id } : {}),
       generation: this.generation,
       round: this.round,
       history: this.history,

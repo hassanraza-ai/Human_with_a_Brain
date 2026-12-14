@@ -114,6 +114,7 @@ const Characters = (() => {
     if (index < 0) roster.push(p);
     else roster[index] = p;
     active = p;
+    GoalEditor.bind(p);
     key = 'synapse-training-v1' + suffix(p);
     body.useNetwork(net);
     scene.character(rig, p.color);
@@ -174,6 +175,8 @@ const Characters = (() => {
       color,
       width,
       edits,
+      rewardGoals: active.rewardGoals,
+      task: active.task,
       skill,
       skills: [...local].map(([skill, weights]) => ({ skill, weights, version: 1 })),
     };
@@ -195,6 +198,7 @@ const Characters = (() => {
       if (
         data.format !== 'synapse-character-1' ||
         !valid(data) ||
+        (data.rewardGoals !== undefined && !RewardModel.validList(data.rewardGoals)) ||
         !Array.isArray(data.skills) ||
         data.skills.length > 200 ||
         !data.skills.every(Motor.valid)
@@ -236,6 +240,9 @@ const Characters = (() => {
       color: $('#tint').value,
       edits: previous?.width === width ? previous.edits : {},
       skill: previous?.skill || 'Wave',
+      rewardGoals: previous?.rewardGoals || [],
+      task: previous?.task,
+      groupTask: editingProfile ? active.groupTask : undefined,
     };
     if (editingProfile && !removeModel && active.avatar) p.avatar = active.avatar;
     $('#formError').textContent = 'Preparing character…';

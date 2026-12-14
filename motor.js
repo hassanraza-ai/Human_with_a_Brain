@@ -151,6 +151,7 @@ const Motor = (() => {
   }
   return {
     random,
+    bound,
     groups,
     names,
     size,
