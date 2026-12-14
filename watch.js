@@ -1,7 +1,8 @@
 // Evolve owns its own time, policies and controls. The studio stays paused
 // at its existing pose while the population is on screen.
 function watchEvolution(scene, source, copyWinner) {
-  const storage = 'synapse-evolution-v1';
+  let storage = 'synapse-evolution-v1',
+    signature;
   const crowd = scene.crowd;
   let active = false,
     paused = false,
@@ -23,7 +24,10 @@ function watchEvolution(scene, source, copyWinner) {
   });
   function store(checkpoint) {
     try {
-      localStorage.setItem(storage, JSON.stringify(checkpoint));
+      localStorage.setItem(
+        storage,
+        JSON.stringify({ ...checkpoint, ...(signature !== '16:{}' ? { circuit: signature } : {}) }),
+      );
     } catch {
       $('#savedState').textContent = 'Storage unavailable. Progress lasts for this visit.';
     }
@@ -36,7 +40,7 @@ function watchEvolution(scene, source, copyWinner) {
   }
   function reset(checkpoint) {
     if (!pop) pop = new Evolution(source, checkpoint);
-    else pop.restart();
+    else pop.restart(checkpoint);
     previousKey = '';
     selected = -2;
     crowd.focus(-1);
@@ -51,10 +55,23 @@ function watchEvolution(scene, source, copyWinner) {
     $('#pauseGroup').disabled = $('#newRun').disabled = true;
     try {
       await crowd.load();
-      if (!pop) {
+      if (!active) return;
+      if (!ready) {
         let checkpoint;
         try {
           checkpoint = JSON.parse(localStorage.getItem(storage));
+          // A different motor circuit must earn its own scores. Keep the starting policies.
+          if (Evolution.valid(checkpoint) && (checkpoint.circuit || '16:{}') !== signature) {
+            checkpoint = {
+              ...checkpoint,
+              generation: 1,
+              round: 0,
+              wins: 0,
+              history: [],
+              discoveries: [],
+              records: checkpoint.records.map(() => null),
+            };
+          }
         } catch {}
         reset(checkpoint);
         if (reduced.matches && automatic) pause(true);
@@ -136,7 +153,7 @@ function watchEvolution(scene, source, copyWinner) {
     const changed = selected !== crowd.selected;
     if (changed) {
       selected = crowd.selected;
-      $('#showAll').disabled = selected < 0;
+      $('#showAll').disabled = $('#studyAgent').hidden = selected < 0;
       $('#hint').textContent =
         selected < 0
           ? 'Select an agent for a closer look.'
@@ -169,6 +186,15 @@ function watchEvolution(scene, source, copyWinner) {
     if (pop?.championRecord) copyWinner(pop.course[0], pop.championRecord.weights.slice());
   };
   return {
+    configure(suffix) {
+      const next = source.network.hidden.length + ':' + JSON.stringify(source.network.edits || {});
+      const key = 'synapse-evolution-v1' + suffix;
+      if (next === signature && storage === key) return;
+      storage = key;
+      signature = next;
+      ready = false;
+      if (pop) for (const lane of pop.lanes) lane.body.configure(source.network);
+    },
     enter,
     leave,
     draw,

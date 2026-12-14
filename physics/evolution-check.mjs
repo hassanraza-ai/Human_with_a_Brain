@@ -10,7 +10,7 @@ let seed = 10000;
 const rng = Object.create(Math);
 rng.random = () => (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296;
 const { Motor, createBody, Evolution } = runInThisContext(
-  '(Math)=>{\n' +
+  '(Math,crypto)=>{\n' +
     ['motor.js', 'physics.js', 'evolution.js'].map(read).join('\n') +
     '\nreturn {Motor,createBody,Evolution};}',
 )(rng);

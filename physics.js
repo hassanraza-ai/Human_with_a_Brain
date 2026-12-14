@@ -18,12 +18,35 @@ function createBody(mj, model, network) {
     130, 122, 65, 3, 130, 122, 65, 3, 1400, 1600, 110, 1400, 1600, 110, 1650, 28, 40, 3,
   ];
   const damping = [12, 12, 4.6, 0.2, 12, 12, 4.6, 0.2, 77, 58, 6, 77, 58, 6, 115, 1.6, 2.4, 0.15];
-  const drives = addresses.map(() => ({
-    inputs: new Float64Array(4),
-    units: new Float64Array(network.hidden.length),
-    silenced: new Uint8Array(network.hidden.length),
-    output: 0,
-  }));
+  const drives = [];
+  function configure(next) {
+    network = next;
+    const width = network.hidden.length;
+    drives.length = 0;
+    for (let index = 0; index < addresses.length; index++)
+      drives.push({
+        inputs: new Float64Array(4),
+        units: new Float64Array(width),
+        silenced: new Uint8Array(width),
+        bias: new Float64Array(width),
+        weights: new Float64Array(width),
+        output: 0,
+      });
+    reset();
+  }
+  function applyEdits() {
+    for (const d of drives) {
+      d.bias.fill(0);
+      d.silenced.fill(0);
+      d.weights.set(network.readout);
+    }
+    for (const [id, edit] of Object.entries(network.edits || {})) {
+      const [i, k] = id.split('/').map(Number);
+      drives[i].bias[k] = edit.bias;
+      drives[i].weights[k] = edit.weight;
+      drives[i].silenced[k] = Number(edit.muted);
+    }
+  }
   const values = new Array(addresses.length).fill(0);
   let enabled = true,
     pushTime = 0;
@@ -34,10 +57,10 @@ function createBody(mj, model, network) {
     mj.mj_forward(model, data);
     values.fill(0);
     pushTime = 0;
+    applyEdits();
     for (const drive of drives) {
       drive.inputs.fill(0);
       drive.units.fill(0);
-      drive.silenced.fill(0);
       drive.output = 0;
     }
   }
@@ -74,9 +97,9 @@ function createBody(mj, model, network) {
         const w = network.hidden[k];
         const h = drive.silenced[k]
           ? 0
-          : Math.tanh(x[0] * w[0] + x[1] * w[1] + x[2] * w[2] + x[3] * w[3]);
+          : Math.tanh(x[0] * w[0] + x[1] * w[1] + x[2] * w[2] + x[3] * w[3] + drive.bias[k]);
         drive.units[k] = h;
-        sum += network.readout[k] * h;
+        sum += drive.weights[k] * h;
       }
       drive.output = enabled ? Math.tanh(sum) : 0;
       controls[i] = drive.output * limits[i];
@@ -96,8 +119,10 @@ function createBody(mj, model, network) {
       time: data.time,
     };
   }
-  reset();
+  configure(network);
   return {
+    configure,
+    applyEdits,
     advance,
     reset,
     // Hand origins are at the base of the fingers, in world metres.
@@ -109,7 +134,9 @@ function createBody(mj, model, network) {
       return createBody(mj, model, network);
     },
     values,
-    network,
+    get network() {
+      return network;
+    },
     drives,
     stepSize,
     status,
@@ -139,6 +166,10 @@ async function loadPhysics() {
   const body = createBody(mj, model, network);
   // Rollouts use an independent state so training cannot reset the live body.
   const trial = createBody(mj, model, network);
+  body.useNetwork = (next) => {
+    body.configure(next);
+    trial.configure(next);
+  };
   body.episode = (weights) => {
     trial.reset();
     const policy = new Map([['candidate', weights]]);

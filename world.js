@@ -99,6 +99,9 @@ async function createWorld(canvas, overlay, select) {
   const floor = -0.822;
   const [solo, sun] = await Promise.all([loadRig('human.glb', true), daylight(renderer, world, floor)]);
   const { human, cortex, bones } = solo;
+  let avatar = solo;
+  const preview = camera.clone();
+  let panel = 0;
   const sleeves = [];
   human.traverse((part) => {
     if (part.morphTargetDictionary?.LiftR !== undefined) sleeves.push(part);
@@ -199,9 +202,11 @@ async function createWorld(canvas, overlay, select) {
       .set(root[0] + dx, root[1], root[2] + dz)
       .sub(new T.Vector3(0, 0.1, 0).applyQuaternion(human.quaternion));
     human.updateMatrixWorld(true);
-    if (rig !== solo) return;
+    if (rig !== avatar) return;
     shade.position.set(root[0], floor + 0.001, root[2]);
     for (const { bone, probes, patch } of feet) {
+      patch.visible = avatar === solo;
+      if (!patch.visible) continue;
       const points = probes.map((p) => p.clone().applyMatrix4(bone.matrixWorld));
       patch.position.x = points[1].x;
       patch.position.z = points[1].z;
@@ -246,7 +251,11 @@ async function createWorld(canvas, overlay, select) {
     overlay.width = width * ratio;
     overlay.height = height * ratio;
     ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
-    camera.aspect = width / height;
+    panel = mode === 1 ? Math.round(width * (width < 570 ? 0.34 : 0.37)) : 0;
+    camera.aspect = (width - panel) / height;
+    preview.aspect = (panel || width) / height;
+    preview.updateProjectionMatrix();
+    canvas.parentElement.style.setProperty('--panelWidth', panel + 'px');
     camera.updateProjectionMatrix();
     dirty = true;
   }
@@ -271,7 +280,7 @@ async function createWorld(canvas, overlay, select) {
   }
   function project(point) {
     point.project(camera);
-    return { x: ((point.x + 1) * width) / 2, y: ((1 - point.y) * height) / 2 };
+    return { x: panel + ((point.x + 1) * (width - panel)) / 2, y: ((1 - point.y) * height) / 2 };
   }
   function graph(state) {
     nodes = [];
@@ -301,11 +310,11 @@ async function createWorld(canvas, overlay, select) {
           drive.silenced[k] ? '#eb6385' : '#6ff2ca',
           i,
         );
-        neuron.control = { drive, k };
+        neuron.control = { drive, i, k };
         inputs.forEach((input, j) => {
           if (input) links.push([input, neuron, state.network.hidden[k][j]]);
         });
-        links.push([neuron, output, state.network.readout[k]]);
+        links.push([neuron, output, drive.weights[k]]);
       });
     });
     const timing = [node('Pose A', 1 - phase, '#55deff'), node('Pose B', phase, '#55deff')];
@@ -323,19 +332,12 @@ async function createWorld(canvas, overlay, select) {
     }
     const chosen = nodes[focus] || (selectedLink ? null : nodes[hover]);
     const control = nodes[focus]?.control;
-    const toggle = document.querySelector('#silence');
-    toggle.hidden = !control;
-    if (control) {
-      toggle.textContent = control.drive.silenced[control.k] ? 'Enable neuron' : 'Silence neuron';
-      toggle.onclick = () => {
-        control.drive.silenced[control.k] ^= 1;
-      };
-    }
+    state.inspect(control);
     const edge =
       selectedLink && !chosen
         ? links.find(([a, b]) => a.index === selectedLink[0] && b.index === selectedLink[1])
         : null;
-    const scale = Math.max(0.65, Math.min(1, width / 550));
+    const scale = Math.max(0.65, Math.min(1, (width - panel) / 550));
     ctx.lineCap = 'round';
     for (const [source, dest, w] of links) {
       const relevant = edge
@@ -400,19 +402,42 @@ async function createWorld(canvas, overlay, select) {
   let lastPose = [],
     lastRoot = [];
   function draw(state) {
-    if (
-      !mode &&
-      (state.values.some((v, i) => v !== lastPose[i]) || state.root.some((v, i) => v !== lastRoot[i]))
-    ) {
-      pose(solo, state.values, state.root);
+    const moved =
+      state.values.some((v, i) => v !== lastPose[i]) || state.root.some((v, i) => v !== lastRoot[i]);
+    if (moved || dirty) {
+      pose(avatar, state.values, state.root);
       lastRoot = state.root.slice();
       lastPose = state.values.slice();
-      dirty = true;
+      frame(state.root);
+      if (!mode) renderer.render(world, camera);
+      else {
+        const root = state.root;
+        const target = new T.Vector3(root[0], 0.02 + Math.min(0, root[1] + 0.24) * 0.72, root[2]);
+        const distance = Math.max(4.38, 2.78 / preview.aspect);
+        preview.position.set(-0.23, 0.11, 0.97).normalize().multiplyScalar(distance).add(target);
+        preview.lookAt(target);
+        renderer.setScissorTest(true);
+        for (const [left, w, stage, cam] of [
+          [0, panel, world, preview],
+          [panel, width - panel, brain, camera],
+        ]) {
+          renderer.setViewport(left, 0, w, height);
+          renderer.setScissor(left, 0, w, height);
+          renderer.render(stage, cam);
+        }
+        renderer.setScissorTest(false);
+        renderer.setViewport(0, 0, width, height);
+      }
     }
-    if (dirty) frame(state.root);
-    if (dirty) renderer.render(mode ? brain : world, camera);
     ctx.clearRect(0, 0, width, height);
-    if (mode) graph(state);
+    if (mode) {
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(panel, 0, width - panel, height);
+      ctx.clip();
+      graph(state);
+      ctx.restore();
+    }
     dirty = false;
   }
   function pick(x, y) {
@@ -448,26 +473,33 @@ async function createWorld(canvas, overlay, select) {
       return;
     }
     if (mode) {
+      if (x < panel) {
+        select('world');
+        return;
+      }
       focus = pick(x, y);
       selectedLink = focus < 0 ? pickLink(x, y) : null;
       const motor = nodes[focus]?.anchor ?? focus;
       if (motor >= 0 && motor < Motor.size) select(Motor.groupOf(motor));
       return;
     }
-    const head = project(center.clone().applyMatrix4(cortex[0].matrixWorld));
+    const head = project(
+      avatar.bones.head.getWorldPosition(new T.Vector3()).add(new T.Vector3(0, 0.12, 0)),
+    );
     if (Math.hypot(head.x - x, head.y - y) < Math.max(22, height * 0.065)) return select('brain');
     const targets = [
       ['upperarm01R', 'lowerarm01R', 'wristR'],
       ['upperarm01L', 'lowerarm01L', 'wristL'],
       ['upperleg01R', 'lowerleg01R', 'footR'],
       ['upperleg01L', 'lowerleg01L', 'footL'],
-      ['spine01', 'spine03', 'jaw'],
+      ['spine04', 'spine01', 'spine03', 'jaw', 'head'],
     ];
     let distance = Math.max(32, height * 0.11),
       group;
     targets.forEach((list, i) =>
       list.forEach((key) => {
-        const p = project(bones[key].getWorldPosition(new T.Vector3()));
+        if (!avatar.bones[key]) return;
+        const p = project(avatar.bones[key].getWorldPosition(new T.Vector3()));
         const d = Math.hypot(p.x - x, p.y - y);
         if (d < distance) {
           distance = d;
@@ -475,7 +507,14 @@ async function createWorld(canvas, overlay, select) {
         }
       }),
     );
-    if (group !== undefined) select(group);
+    const centerBody = project(avatar.human.position.clone());
+    if (
+      group !== undefined ||
+      Math.hypot(x - centerBody.x, y - centerBody.y) < Math.max(34, height * 0.13)
+    ) {
+      if (group !== undefined) select(group);
+      select('brain');
+    }
   }
   canvas.onkeydown = (event) => {
     if (!mode || !['ArrowLeft', 'ArrowRight', 'Escape'].includes(event.key)) return;
@@ -511,7 +550,7 @@ async function createWorld(canvas, overlay, select) {
   };
   canvas.onpointermove = (e) => {
     if (!drag) {
-      if (mode === 1) hover = pick(e.offsetX, e.offsetY);
+      if (mode === 1) hover = e.offsetX < panel ? -1 : pick(e.offsetX, e.offsetY);
       return;
     }
     if (!canvas.hasPointerCapture(e.pointerId)) return;
@@ -557,11 +596,35 @@ async function createWorld(canvas, overlay, select) {
     get magnification() {
       return views[mode][2];
     },
+    focusUnit(i, k) {
+      focus = nodes.findIndex((n) => n.control?.i === i && n.control.k === k);
+      hover = -1;
+      selectedLink = null;
+    },
+    character(custom, color) {
+      if (avatar !== solo && avatar !== custom) {
+        world.remove(avatar.human);
+        disposeAvatar(avatar.human);
+      }
+      avatar = custom || solo;
+      if (custom) world.add(avatar.human);
+      human.visible = avatar === solo && mode !== 2;
+      human.traverse((p) => {
+        if (p.isMesh && p.material.name === 'Weave') p.material.color.set(color);
+      });
+      avatar.human.visible = mode !== 2;
+      locations.length = 0;
+      nodes = [];
+      links = [];
+      dirty = true;
+    },
     view(id) {
+      const wasBrain = mode === 1;
       mode = id;
+      if (wasBrain !== (mode === 1)) resize();
       const group = mode === 2;
-      human.visible = shade.visible = !group;
-      for (const foot of feet) foot.patch.visible = !group;
+      avatar.human.visible = shade.visible = !group;
+      for (const foot of feet) foot.patch.visible = !group && avatar === solo;
       crowd.setVisible(group);
       const extent = group ? 8 : 3;
       Object.assign(sun.shadow.camera, {

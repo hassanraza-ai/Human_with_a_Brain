@@ -31,7 +31,8 @@ function icon(name) {
 }
 all('i').forEach((i) => (i.innerHTML = icon(i.dataset.icon)));
 const reduced = matchMedia('(prefers-reduced-motion: reduce)');
-const key = 'synapse-training-v1';
+let key = 'synapse-training-v1',
+  previewTime = 0;
 const local = new Map();
 let main = new Map(),
   bank = new Map(),
@@ -167,10 +168,12 @@ function resetMetrics() {
 }
 function motors(value) {
   body.enable(value);
+  $('#wake').hidden = value;
   $('#motors').textContent = value ? 'Motors on' : 'Motors off';
   $('#motors').setAttribute('aria-pressed', value);
 }
 function resetBody() {
+  previewTime = 0;
   body.reset();
   motors(true);
   accumulator = 0;
@@ -178,6 +181,7 @@ function resetBody() {
 function changeSkill(name) {
   resetBody();
   skill = name;
+  Characters.remember(name);
   $('#skill').value = skill;
   $('#title').textContent = skill;
   phase = pose = 0;
@@ -207,9 +211,9 @@ function chooseMode(next) {
   if (next !== 'teach') playback(!reduced.matches);
 }
 function select(target) {
+  if (target === 'world') return setView(0);
   if (target === 'brain') return setView(1);
   if (run) return;
-  if (mode !== 'teach') chooseMode('teach');
   part = target;
   joints();
 }
@@ -217,11 +221,23 @@ function setView(id, automatic = false) {
   const group = id === 2;
   if (group && run) return;
   if (!group && evolution.active) evolution.leave();
-  if (group) evolution.enter(automatic);
+  if (group) {
+    evolution.configure(Characters.suffix);
+    evolution.enter(automatic);
+  }
   if (group || location.hash === '#evolve') {
     history.replaceState(null, '', location.pathname + location.search + (group ? '#evolve' : ''));
   }
   scene.view(id);
+  const brain = id === 1;
+  $('#scene').classList.toggle('split', brain);
+  $('#inspector').hidden = $('#returnBody').hidden = !brain;
+  $('#learning').hidden = brain;
+  $('#panelTitle').textContent = brain ? 'Live brain' : 'Training studio';
+  $('#undo').hidden = brain;
+  if (brain) Inspector.clear();
+  $('#stopPreview').hidden = !run;
+  if (!group) $('#studio').scrollTop = 0;
   $('#evolveView').setAttribute('aria-pressed', group);
   for (const selector of ['#watchBar', '#groupHud', '#evolution']) $(selector).hidden = !group;
   for (const selector of ['#soloBar', '.sceneTitle', '#studio', '#sync', '#share'])
@@ -230,12 +246,15 @@ function setView(id, automatic = false) {
   $('#brainView').setAttribute('aria-pressed', id === 1);
   $('#legend').hidden = id !== 1;
   $('#physical').hidden = !!id;
-  $('#readout').textContent = id ? 'Select a neuron' : 'Drag to orbit · Scroll to zoom';
+  $('#readout').textContent = id ? 'Select a neuron' : 'Click the character to inspect its brain';
 }
 function busy(lock) {
-  for (const field of all('#studio button,#studio select,#studio input,#sync,#share,#evolveView')) {
+  for (const field of all(
+    '#studio :is(button,select,input):not(#inspector *),#sync,#share,#evolveView',
+  )) {
     field.disabled = lock;
   }
+  $('#stopPreview').hidden = !lock;
   $('#train').disabled = false;
   $('#undo').disabled = lock || !undo;
   $('#sync').disabled = lock || syncing;
@@ -251,7 +270,7 @@ function start() {
     [...bank.values()],
     body.episode,
   );
-  run = { advance, previous: local.get(skill), last: -Infinity };
+  run = { advance, previous: local.get(skill), last: -Infinity, round: 1, archive: [...bank.values()] };
   resetMetrics();
   busy(true);
   $('#train span').textContent = 'Stop & keep';
@@ -259,7 +278,7 @@ function start() {
   editing = false;
 }
 function finish(stopped) {
-  if (steps) {
+  if (steps || run.round > 1) {
     undo = { name: skill, previous: run.previous };
     local.set(skill, bank.get(skill));
     if (mode !== 'teach') goals.delete(skill);
@@ -267,6 +286,7 @@ function finish(stopped) {
     source();
     joints();
   }
+  if (!steps && run.round > 1) steps = 60;
   run = null;
   busy(false);
   $('#train span').textContent = {
@@ -283,7 +303,7 @@ function finish(stopped) {
 function learn(time) {
   if (!run || time - run.last < 40) return;
   const count =
-    mode === 'reward'
+    mode !== 'teach'
       ? 1
       : Math.min(60 - steps, steps ? Math.max(1, Math.floor((time - run.last) / 40)) : 1);
   run.last = time;
@@ -295,8 +315,18 @@ function learn(time) {
   const score = label(result.initial) + ' → ' + label(result.score);
   $('#score').textContent = score;
   $('#progress').value = steps;
-  message('Step ' + steps + ' of 60');
-  if (steps === 60) finish(false);
+  const continuous = mode === 'explore' && $('#continuous').checked;
+  message((continuous ? 'Round ' + run.round + ' · ' : '') + 'Step ' + steps + ' of 60');
+  if (steps === 60 && continuous) {
+    run.archive.push(result.weights);
+    if (run.archive.length > bank.size + 12) run.archive.splice(bank.size, 1);
+    run.advance = Motor.train('explore', result.weights, null, null, run.archive, body.episode);
+    run.round++;
+    local.set(skill, result.weights);
+    goals.delete(skill);
+    save();
+    steps = 0;
+  } else if (steps === 60) finish(false);
 }
 let previous;
 function commands() {
@@ -318,8 +348,10 @@ function frame(now) {
   }
   if (!$('#modal').open) {
     learn(now);
-    if (playing || editing || holding) {
-      accumulator += dt * Number($('#speed').value);
+    if (playing || editing || holding || previewTime > 0) {
+      const preview = !(playing || editing || holding);
+      accumulator += preview ? Math.min(dt, previewTime) : dt * Number($('#speed').value);
+      previewTime = preview ? Math.max(0, previewTime - dt) : 0;
       while (accumulator >= body.stepSize) {
         accumulator -= body.stepSize;
         clock += body.stepSize;
@@ -353,6 +385,7 @@ function frame(now) {
     gains,
     time: clock,
     reduced: reduced.matches,
+    inspect: Inspector.inspect,
   });
   requestAnimationFrame(frame);
 }
@@ -457,10 +490,17 @@ function adoptWinner(title, weights) {
 }
 function wire() {
   evolution = watchEvolution(scene, body, adoptWinner);
+  $('#studyAgent').onclick = () => {
+    const pop = evolution.population;
+    const i = scene.crowd.selected;
+    if (!pop || i < 0) return;
+    adoptWinner('Agent ' + (i + 1), pop.lanes[i].weights.slice());
+    setView(1);
+  };
   $('#evolveView').disabled = false;
   $('#evolveView').onclick = () => setView(2);
   window.addEventListener('hashchange', () => setView(location.hash === '#evolve' ? 2 : 0));
-  $('#worldView').onclick = () => setView(0);
+  $('#returnBody').onclick = $('#worldView').onclick = () => setView(0);
   $('#brainView').onclick = () => setView(1);
   $('#play').onclick = () => playback(!playing || editing);
   $('#motors').onclick = () => {
@@ -471,11 +511,14 @@ function wire() {
     body.push();
     playback(true);
   };
-  $('#stand').onclick = $('#restart').onclick = () => {
-    resetBody();
-    scrub(0);
-    playback(true);
-  };
+  $('#wake').onclick =
+    $('#stand').onclick =
+    $('#restart').onclick =
+      () => {
+        resetBody();
+        scrub(0);
+        playback(true);
+      };
   $('#phase').oninput = (e) => scrub(e.target.value / 100);
   for (const button of all('[data-zoom]'))
     button.onclick = () => scene.zoom(Number(button.dataset.zoom));
@@ -490,6 +533,9 @@ function wire() {
     resetMetrics();
   };
   $('#train').onclick = start;
+  $('#stopPreview').onclick = () => {
+    if (run) finish(true);
+  };
   $('#undo').onclick = () => {
     if (undo.previous) local.set(undo.name, undo.previous);
     else local.delete(undo.name);
@@ -528,6 +574,7 @@ function wire() {
     save();
     refreshBank();
     changeSkill(name);
+    setView(0);
     chooseMode('teach');
     setPose(0);
     $('#modal').close();
@@ -577,10 +624,8 @@ async function init() {
     body = simulation;
     scene = rig;
     main = SharedBrain.average(seed);
-    restore();
     wire();
-    refreshBank();
-    changeSkill('Wave');
+    await Characters.init();
     $('#train').disabled = false;
     $('#loading').hidden = true;
     if (location.hash === '#evolve') setView(2, true);

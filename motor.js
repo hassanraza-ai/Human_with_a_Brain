@@ -1,6 +1,17 @@
 // A two-phase neural controller. Every skill owns two hidden units and
 // two trainable rows. All skills share the same motor and sensor channels.
 const Motor = (() => {
+  // Draw entropy in batches so creative runs never start from a fixed seed.
+  const pool = new Uint32Array(1024);
+  let remaining = 0;
+  function random() {
+    if (typeof crypto === 'undefined' || !crypto.getRandomValues) return Math.random();
+    if (!remaining) {
+      crypto.getRandomValues(pool);
+      remaining = pool.length;
+    }
+    return pool[--remaining] / 4294967296;
+  }
   const groups = ['Right arm', 'Left arm', 'Right leg', 'Left leg', 'Head & torso'];
   const names = [
     'Arm lift',
@@ -83,30 +94,23 @@ const Motor = (() => {
       score = 0.8 * b[14] + 0.2 * b[16] - 0.45 * Math.abs(a[14]) - 0.2 * Math.abs(b[15]);
     return score - 0.38 * effort - penalty;
   }
-  // Two-step episodes. Paired positive/negative action perturbations estimate
-  // the policy gradient from scalar rewards with a shared noise baseline.
-  function improve(weights, score) {
-    const gradient = blank();
-    const sigma = 0.14;
-    const trials = 24;
-    for (let trial = 0; trial < trials; trial++) {
-      const noise = weights.map(
-        () => Math.sqrt(-2 * Math.log(1 - Math.random())) * Math.cos(2 * Math.PI * Math.random()),
-      );
-      const sample = (sign) => weights.map((w, i) => bound(w + sign * noise[i] * sigma, i));
-      const delta = score(sample(1)) - score(sample(-1));
-      noise.forEach((n, i) => (gradient[i] += (delta * n) / (2 * sigma * trials)));
-    }
-    const next = weights.map((w, i) => bound(w + 0.32 * gradient[i], i));
-    return score(next) > score(weights) ? next : weights;
-  }
   function train(mode, start, goal, task, reference, episode) {
     const archive = reference.map(decode);
+    // Each search favors a new combination of joints. Compare what the
+    // body actually achieved against the remembered movements.
+    const direction = mode === 'explore' ? blank().map(() => random() * 2 - 1) : [];
     const novelty = (w) => {
-      const pose = decode(w);
+      const { pose, penalty } = episode(w);
+      const preference = pose.reduce((sum, v, i) => sum + v * direction[i], 0) / pose.length;
       const difference = Math.min(...archive.map((other) => distance(pose, other)));
       const motion = distance(pose.slice(0, size), pose.slice(size));
-      return Math.sqrt(difference) + 0.25 * Math.sqrt(motion) - 0.35 * distance(pose, blank());
+      return (
+        Math.sqrt(difference) +
+        0.25 * Math.sqrt(motion) -
+        0.35 * distance(pose, blank()) +
+        preference -
+        penalty
+      );
     };
     const score =
       mode === 'teach'
@@ -124,10 +128,12 @@ const Motor = (() => {
           const y = Math.tanh(w);
           return bound(w + 0.27 * (goal[i] - y) * (1 - y * y), i);
         });
-      } else if (mode === 'reward') {
+      } else {
         // A pair of opposite policy perturbations. Evaluate both from an
         // identical free-standing state in the physics simulator.
-        const noise = weights.map((_, i) => (Math.random() - 0.5) * 0.32 * (1 - step / 80));
+        const noise = weights.map(
+          (_, i) => (random() - 0.5) * (mode === 'explore' ? 0.52 : 0.32) * (1 - step / 80),
+        );
         const base = weights;
         for (const sign of [-1, 1]) {
           const candidate = base.map((x, i) => bound(x + sign * noise[i], i));
@@ -137,13 +143,14 @@ const Motor = (() => {
             weights = candidate;
           }
         }
-      } else weights = improve(weights, score);
+      }
       step++;
       return { step, initial, score: mode === 'reward' ? best : score(weights), weights };
     }
     return advance;
   }
   return {
+    random,
     groups,
     names,
     size,
