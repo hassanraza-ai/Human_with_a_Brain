@@ -1020,3 +1020,347 @@ textarea {
     padding: 0 5px;
   }
 }
+
+/* Character library and live motor inspector */
+#characters {
+  margin-bottom: 18px;
+}
+#characterCard {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  padding: 10px 11px;
+  margin-top: 5px;
+  background: #132338;
+  border: 1px solid #2b4059;
+  border-radius: 12px;
+}
+#characterCard i {
+  border-radius: 50%;
+  background: var(--shirt);
+  color: white;
+  padding: 8px;
+}
+#characterCard > div {
+  flex: 1;
+  min-width: 0;
+}
+#character {
+  background: none;
+  padding: 0;
+  border: 0;
+  font-size: 15px;
+  font-weight: bold;
+  min-height: 22px;
+  text-overflow: ellipsis;
+}
+option {
+  background: #112137;
+  color: #edf6ff;
+}
+#characterInfo,
+#editedCount,
+#evoName {
+  font-size: 12px;
+  color: var(--muted);
+}
+#evoName {
+  margin: -4px 0 10px;
+  overflow-wrap: anywhere;
+}
+#editCharacter,
+#studyAgent {
+  color: var(--cyan);
+  font-size: 13px;
+  border: 1px solid #31516b;
+  min-height: 32px;
+}
+#editCharacter {
+  min-height: 29px;
+}
+#studyAgent {
+  margin: 6px 0;
+}
+#learning {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+}
+#profileForm label {
+  display: block;
+  margin: 14px 0 5px;
+}
+#profileForm .row label {
+  margin: 0;
+}
+#profileForm .row {
+  margin-top: 12px;
+}
+#profileForm p {
+  font-size: 12px;
+  margin: 6px 0;
+}
+#profileForm .transfer {
+  border-top: 1px solid var(--line);
+  padding-top: 10px;
+}
+#profileForm #formError,
+#profileError {
+  color: #ffbc82;
+}
+#profileForm a {
+  color: var(--cyan);
+}
+#colors {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  flex-wrap: wrap;
+  margin: 8px 0;
+}
+#colors button,
+#colors input {
+  width: 28px;
+  height: 28px;
+  min-height: 28px;
+  border-radius: 50%;
+  padding: 0;
+  cursor: pointer;
+  border: 2px solid #ffffff36;
+}
+#colors input {
+  border-radius: 6px;
+}
+#colors button:hover {
+  outline: 2px solid white;
+}
+#avatar {
+  font-size: 12px;
+  padding: 8px;
+}
+#modelCaption {
+  overflow-wrap: anywhere;
+}
+.auto {
+  display: flex;
+  align-items: center;
+  margin: 17px 0 8px;
+  gap: 7px;
+}
+.auto #continuous {
+  width: 17px;
+  height: 17px;
+  accent-color: var(--cyan);
+}
+#scene.split {
+  background: radial-gradient(ellipse at 72% 49%, #1c4163 0%, #0e2036 43%, #060f1d 88%);
+}
+.split .sceneTitle {
+  top: 20px;
+  left: calc(var(--panelWidth) + 20px);
+  right: 76px;
+}
+.split #title {
+  font-size: 21px;
+  margin: 5px 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.split #readout {
+  font-size: 12px;
+  color: #cdddee;
+  line-height: 1.35;
+}
+.split #legend {
+  left: calc((100% + var(--panelWidth)) / 2);
+  font-size: 11px;
+}
+#returnBody {
+  position: absolute;
+  top: 18px;
+  left: 18px;
+  color: white;
+  border: 1px solid #ffffff30;
+  background: #081426da;
+  font-size: 13px;
+}
+#inspector .instructions,
+#tip {
+  margin: 13px 0;
+  line-height: 1.5;
+  color: var(--muted);
+  font-size: 13px;
+}
+#inspector .row {
+  margin-top: 12px;
+}
+#trace {
+  width: 100%;
+  border: 1px solid #293e57;
+  border-radius: 10px;
+  background: #0a1624;
+  margin-top: 7px;
+  display: block;
+}
+.traceLabel {
+  color: var(--muted);
+  font-size: 12px;
+}
+#activation {
+  color: var(--accent);
+}
+#output {
+  color: #ffbc68;
+}
+#inspector #silence {
+  position: static;
+  display: flex;
+  border: 1px solid #385571;
+  color: #e3f5ff;
+  padding: 0 12px;
+  min-height: 34px;
+}
+#tip {
+  border-left: 2px solid #355974;
+  padding: 2px 11px;
+}
+#studio > * {
+  flex-shrink: 0;
+}
+@media (max-height: 950px) and (min-width: 801px) {
+  #characters {
+    margin-bottom: 10px;
+  }
+  #characterCard {
+    padding: 6px 9px;
+    margin-top: 3px;
+  }
+  #characterCard i {
+    padding: 6px;
+  }
+  #modes {
+    margin: 8px 0 6px;
+  }
+  #source {
+    padding-bottom: 8px;
+  }
+  #joints {
+    margin-top: 10px;
+    gap: 6px 16px;
+    grid-template-columns: 1fr 1fr;
+  }
+  #joints input {
+    height: 18px;
+  }
+}
+@media (max-width: 1060px) {
+  .split #legend {
+    font-size: 10px;
+    gap: 6px;
+    padding: 6px 9px;
+  }
+  .split .sceneTitle {
+    left: calc(var(--panelWidth) + 13px);
+    top: 15px;
+    right: 53px;
+  }
+  .split #zoom {
+    right: 10px;
+    top: 14px;
+  }
+  #returnBody {
+    left: 10px;
+    top: 12px;
+    font-size: 12px;
+    min-height: 28px;
+  }
+}
+@media (max-width: 920px) {
+  .split .sceneTitle {
+    left: calc(var(--panelWidth) + 10px);
+    top: 11px;
+  }
+  .split #title {
+    font-size: 15px;
+    max-width: 100%;
+    margin: 3px 0;
+  }
+  .split #readout {
+    font-size: 10px;
+  }
+  .split #legend {
+    font-size: 0;
+    gap: 8px;
+  }
+  .split #legend span {
+    font-size: 10px;
+  }
+  #characters {
+    margin-bottom: 12px;
+  }
+  #characterCard {
+    padding: 7px 10px;
+  }
+  #inspector .instructions {
+    margin: 10px 0;
+  }
+  #inspector {
+    padding-bottom: 32px;
+  }
+}
+@media (max-width: 480px) {
+  .split #zoom {
+    right: 5px;
+    top: 7px;
+  }
+  .split #zoom button {
+    min-height: 27px;
+    width: 22px;
+  }
+  .split .sceneTitle {
+    right: 42px;
+  }
+  #returnBody {
+    padding: 0 7px;
+  }
+}
+
+@media (max-height: 790px) and (min-width: 801px) {
+  #characters {
+    margin-bottom: 7px;
+  }
+  #studio .heading {
+    margin-bottom: 3px;
+  }
+  #studio select:not(#character) {
+    padding: 7px 10px;
+  }
+  #poses {
+    margin: 6px 0;
+  }
+  #studio .training .row {
+    margin-top: 8px;
+    padding-top: 7px;
+  }
+  #train {
+    margin-top: 6px;
+  }
+  #progress {
+    margin: 6px 0;
+  }
+  #inspector .row {
+    margin-top: 8px;
+  }
+  #tip {
+    margin: 10px 0;
+    font-size: 12px;
+  }
+}
+
+#wake {
+  color: #ffc071;
+  border: 1px solid #775439;
+  width: 100%;
+  margin: 10px 0;
+}

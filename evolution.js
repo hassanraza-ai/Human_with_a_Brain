@@ -109,7 +109,7 @@ class Evolution {
       if (best) return best;
       const a = prior[0][side],
         b = prior[1][side],
-        alpha = Math.random();
+        alpha = Motor.random();
       return a.map((v, i) => v + alpha * (b[i] - v));
     });
     this.discoveries.push(pair);
@@ -129,20 +129,20 @@ class Evolution {
     const w = Motor.blank();
     for (const k of [0, Motor.size]) {
       for (const i of [0, 4]) {
-        w[k + i] = Math.random() * 1.45;
-        w[k + i + 1] = Math.random() * 1.5 - 0.4;
-        w[k + i + 2] = Math.random() * 0.95;
-        w[k + i + 3] = Math.random() * 0.45;
+        w[k + i] = Motor.random() * 1.45;
+        w[k + i + 1] = Motor.random() * 1.5 - 0.4;
+        w[k + i + 2] = Motor.random() * 0.95;
+        w[k + i + 3] = Motor.random() * 0.45;
       }
-      const bend = Math.random() * 0.22;
+      const bend = Motor.random() * 0.22;
       for (const j of [8, 11]) {
-        w[k + j] = bend + (Math.random() - 0.5) * 0.075;
+        w[k + j] = bend + (Motor.random() - 0.5) * 0.075;
         w[k + j + 1] = bend;
         w[k + j + 2] = bend * 0.82;
       }
-      w[k + 14] = Math.random() * 0.35 - 0.13;
-      w[k + 15] = (Math.random() - 0.5) * 0.45;
-      w[k + 16] = (Math.random() - 0.5) * 0.28;
+      w[k + 14] = Motor.random() * 0.35 - 0.13;
+      w[k + 15] = (Motor.random() - 0.5) * 0.45;
+      w[k + 16] = (Motor.random() - 0.5) * 0.28;
     }
     return w;
   }
@@ -150,7 +150,7 @@ class Evolution {
     // Preserve the winner exactly. Mix whole arms, legs and torso between
     // survivors, then perturb the weights. Two immigrants maintain diversity.
     const policies = [parents[0]];
-    const pick = () => parents[Math.floor(Math.random() * parents.length)];
+    const pick = () => parents[Math.floor(Motor.random() * parents.length)];
     for (let i = 1; i < Evolution.size - 2; i++) {
       const genes = parents[0].slice();
       const sigma = [0.055, 0.15, 0.33][i % 3];
@@ -161,9 +161,9 @@ class Evolution {
           [8, 14],
           [14, 18],
         ]) {
-          const parent = i < 5 || Math.random() < 0.5 ? parents[0] : pick();
+          const parent = i < 5 || Motor.random() < 0.5 ? parents[0] : pick();
           for (let j = start; j < end; j++) {
-            const noise = (Math.random() + Math.random() - 1) * 2 * sigma * (j < 8 ? 1 : 0.18);
+            const noise = (Motor.random() + Motor.random() - 1) * 2 * sigma * (j < 8 ? 1 : 0.18);
             genes[k + j] = Motor.clamp(parent[k + j] + noise, Motor.signed(j) ? -2.1 : 0, 2.1);
           }
         }
