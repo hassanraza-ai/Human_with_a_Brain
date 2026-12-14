@@ -1,6 +1,5 @@
-// Project the park onto the physical ground beneath the avatar. Upward
-// rays look out to infinity, so the horizon stays level when orbiting.
-async function daylight(renderer, world, floor) {
+// Background at infinity. All surfaces below the horizon are opaque geometry.
+async function daylight(renderer, world) {
   const T = THREE;
   const photo = new Image();
   photo.src = 'meadow.webp';
@@ -15,7 +14,7 @@ async function daylight(renderer, world, floor) {
       depthTest: false,
       uniforms: {
         park: { value: park },
-        ground: { value: floor },
+
         heading: { value: 0.065 },
       },
       vertexShader: `
@@ -28,7 +27,7 @@ async function daylight(renderer, world, floor) {
       fragmentShader: `
       varying vec3 direction;
       uniform sampler2D park;
-      uniform float ground;
+
       uniform float heading;
       vec3 samplePark(vec3 d, float blur) {
         vec2 uv = vec2(atan(d.x,-d.z) * 0.15915494 + heading, .5 + asin(clamp(d.y,-1.,1.)) * .31830989);
@@ -39,15 +38,10 @@ async function daylight(renderer, world, floor) {
       }
       void main(){
         vec3 d = normalize(direction);
-        vec3 point = cameraPosition + d * ((ground-cameraPosition.y)/min(-.01,d.y));
-        // Mirror a patch of meadow so the ground stays detailed away from spawn.
-        vec2 turf = 3. - abs(mod(point.xz + vec2(3.45, 1.1),12.)-6.);
-        vec3 surface = normalize(vec3(turf.x, -1.85, turf.y));
-        // Blend the two colors at the horizon. Interpolating directions
-        // instead would stretch the treeline whenever the camera moves.
-        vec3 distant = samplePark(d, 1.95);
-        vec3 grass = samplePark(surface, 1.45*smoothstep(-.42,-.06,d.y));
-        gl_FragColor=vec4(mix(distant, grass, smoothstep(.055,.22,-d.y)),1.);
+        vec3 ray=normalize(vec3(d.x,.215+.785*max(d.y,0.),d.z));
+        vec3 clouds=samplePark(ray,1.);
+        vec3 atmosphere=mix(vec3(.77,.843,.90),clouds,smoothstep(.042,.255,d.y));
+        gl_FragColor=vec4(atmosphere,1.);
       }`,
     }),
   );
@@ -60,7 +54,8 @@ async function daylight(renderer, world, floor) {
   sun.castShadow = true;
   renderer.shadowMap.enabled = true;
   const shadow = sun.shadow;
-  shadow.mapSize.set(1024, 1024);
+  const resolution = innerWidth < 800 ? 1024 : 1536;
+  shadow.mapSize.set(resolution, resolution);
   Object.assign(shadow.camera, { left: -3, right: 3, top: 3, bottom: -3, near: 0.1, far: 15 });
   shadow.camera.updateProjectionMatrix();
   shadow.normalBias = 0.006;
@@ -71,24 +66,6 @@ async function daylight(renderer, world, floor) {
   bounce.position.set(2.8, 3, -3);
   world.add(bounce);
 
-  const catcher = new T.MeshPhongMaterial({ transparent: true, depthWrite: false });
-  catcher.onBeforeCompile = (shader) => {
-    shader.fragmentShader = shader.fragmentShader
-      .replace(
-        '#include <shadowmap_pars_fragment>',
-        '#include <shadowmap_pars_fragment>\n#include <shadowmask_pars_fragment>',
-      )
-      .replace(
-        '#include <opaque_fragment>',
-        'gl_FragColor=vec4(.012,.022,.037,.54*(1.-getShadowMask()));',
-      );
-  };
-  const plane = new T.Mesh(new T.PlaneGeometry(200, 200), catcher);
-  plane.rotation.x = -Math.PI / 2;
-  plane.position.y = floor;
-  plane.receiveShadow = true;
-  plane.renderOrder = -5;
-  world.add(plane);
   return sun;
 }
 
@@ -97,11 +74,15 @@ async function createWorld(canvas, overlay, select) {
   const renderer = new T.WebGLRenderer({ canvas, antialias: true, alpha: true });
   const world = new T.Scene(),
     brain = new T.Scene();
-  const camera = new T.PerspectiveCamera(33, 1, 0.02, 350);
+  const camera = new T.PerspectiveCamera(33, 1, 0.06, 1250);
   const ctx = overlay.getContext('2d');
   const center = new T.Vector3(0, 0.843, 0.045);
   const floor = -0.822;
-  const [solo, sun] = await Promise.all([loadRig('human.glb', true), daylight(renderer, world, floor)]);
+  const [solo, sun, { obstacles, trees }] = await Promise.all([
+    loadRig('human.glb', true),
+    daylight(renderer, world),
+    createLandscape(world, floor, renderer),
+  ]);
   const { human, cortex, bones } = solo;
   let avatar = solo;
   const preview = camera.clone();
@@ -150,10 +131,17 @@ async function createWorld(canvas, overlay, select) {
   function shadow(w, h) {
     const patch = new T.Mesh(
       new T.PlaneGeometry(w, h),
-      new T.MeshBasicMaterial({ map: texture, transparent: true, depthWrite: false }),
+      new T.MeshBasicMaterial({
+        map: texture,
+        transparent: true,
+        depthWrite: false,
+        polygonOffset: true,
+        polygonOffsetFactor: -1,
+        polygonOffsetUnits: -1,
+      }),
     );
     patch.rotation.x = -Math.PI / 2;
-    patch.position.y = floor + 0.001;
+    patch.position.y = floor + 0.002;
     patch.renderOrder = -4;
     world.add(patch);
     return patch;
@@ -164,7 +152,7 @@ async function createWorld(canvas, overlay, select) {
     const probes = [-0.03, 0.07, 0.177].map((z) =>
       bone.worldToLocal(new T.Vector3(side === 'R' ? -0.19 : 0.19, floor, z)),
     );
-    return { bone, probes, patch: shadow(0.25, 0.52) };
+    return { bone, probes, patch: shadow(0.31, 0.54) };
   });
   function pose(rig, values, root, dx = 0, dz = 0) {
     const { human, transforms, rotate } = rig;
@@ -215,7 +203,7 @@ async function createWorld(canvas, overlay, select) {
       patch.position.x = points[1].x;
       patch.position.z = points[1].z;
       const low = Math.min(...points.map((p) => p.y));
-      patch.material.opacity = Math.exp(-9 * Math.max(0, low - floor));
+      patch.material.opacity = Math.exp(-7 * Math.max(0, low - floor));
     }
   }
 
@@ -231,7 +219,7 @@ async function createWorld(canvas, overlay, select) {
     return locations[i];
   }
   const views = [
-    [-0.31, 0.13, 1],
+    [-0.31, 0.035, 1],
     [1.14, 0.27, 1],
     [0, 0.66, 1],
   ];
@@ -249,7 +237,7 @@ async function createWorld(canvas, overlay, select) {
   function resize() {
     width = canvas.clientWidth;
     height = canvas.clientHeight;
-    const ratio = Math.min(1.6, devicePixelRatio);
+    const ratio = Math.min(1.5, devicePixelRatio);
     renderer.setPixelRatio(ratio);
     renderer.setSize(width, height, false);
     overlay.width = width * ratio;
@@ -592,6 +580,8 @@ async function createWorld(canvas, overlay, select) {
     canvas,
     views,
     sun,
+    obstacles,
+    bones: () => avatar.bones,
     floor,
     locate,
     click,
@@ -650,6 +640,7 @@ async function createWorld(canvas, overlay, select) {
       const wasBrain = mode === 1;
       mode = id;
       park.show(id === 0);
+      trees.visible = id === 0;
       if (wasBrain !== (mode === 1)) resize();
       const group = mode === 2;
       avatar.human.visible = shade.visible = !group;
@@ -675,7 +666,7 @@ async function createWorld(canvas, overlay, select) {
       else if (mode === 2) {
         crowd.focus(-1);
         views[2] = [0, 0.66, 1];
-      } else views[mode] = mode ? [1.14, 0.27, 1] : [-0.31, 0.13, 1];
+      } else views[mode] = mode ? [1.14, 0.27, 1] : [-0.31, 0.035, 1];
       dirty = true;
     },
   };

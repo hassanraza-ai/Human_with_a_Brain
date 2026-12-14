@@ -15,9 +15,25 @@ exported from human.blend for the twelve simultaneous bodies.
 https://static.makehumancommunity.org/assets/assetpacks/makehuman_system_assets.html
 
 The outdoor setting uses J&E Gray Park by Greg Zaal, Poly Haven (CC0).
-The tone-mapped panorama was optimized for the web and projected onto the ground.
+The tone-mapped panorama supplies sky color and clouds only.
 https://polyhaven.com/a/je_gray_park
 https://polyhaven.com/license
+
+The Greenway model (scenery/greenway.glb) contains the valley surface
+and five vegetation meshes. Its tree geometry was generated offline with
+customized EZ-Tree 1.1.0 presets. The oak and pine foliage textures also
+come from EZ-Tree by Daniel Greenheck (MIT, see scenery/EZ-Tree-LICENSE.txt).
+https://github.com/dgreenheck/ez-tree
+
+Grass 004 from ambientCG supplies the lawn material (CC0).
+https://ambientcg.com/view?id=Grass004
+
+Grass Path 2 and Bark Brown 02 by Rob Tuytel and Rock Face 03 by Dario
+Barresi and Rico Cilliers provide the trail, bark and rock textures
+from Poly Haven (CC0). The texture files were optimized for the web.
+https://polyhaven.com/a/grass_path_2
+https://polyhaven.com/a/bark_brown_02
+https://polyhaven.com/a/rock_face_03
 
 The two cerebral cortex surfaces come from OpenNeuro dataset ds006128,
 snapshot 1.0.11, sub-01, lh.pial.T1 and rh.pial.T1 (CC0).

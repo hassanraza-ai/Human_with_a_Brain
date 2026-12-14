@@ -15,6 +15,8 @@
 <script defer src="shared.js"></script>
 <script defer src="park-assets.js"></script>
 <script defer src="builder.js"></script>
+<script defer src="landscape.js"></script>
+<script defer src="camera-clearance.js"></script>
 <script defer src="park.js"></script>
 <script defer src="pose-editor.js"></script>
 <script defer src="controls.js"></script>
@@ -324,7 +326,7 @@
   <p><strong>Control</strong> moves your character with WASD, arrows or touch. Number keys 1–9 perform skills, and Space stops. Assisted travel steers the character and briefly supports balance as you stop. Your motor network drives the gait and skills.</p>
   <p><strong>Free camera</strong> or C lets you look around by dragging. Use WASD or the pad to fly, Q and E to change height, and F to focus the character. Right-drag, shift-drag or two fingers pan. Scroll or pinch to zoom.</p>
   <p><strong>Build</strong> adds objects to the park. Place, select, move, copy, turn, resize or remove them. Extend the boundaries to explore farther. The park saves locally for all your characters. Solid objects block assisted travel using simple footprints. The training simulator and Evolve use an open flat floor.</p>
-  <p><strong>World</strong> lets you rotate the character, pick a joint group from the studio and scrub the motion from A to B. Scroll to zoom. Click the person to open Brain. The park panorama surrounds a flat physical surface. Push applies 105 N to the torso for 0.12 seconds. Switch motors off to see gravity take over. Restart resets the body and enables the motors. Neuron edits stay until you reset them.</p>
+  <p><strong>World</strong> lets you rotate the character, pick a joint group from the studio and scrub the motion from A to B. Scroll to zoom. Click the person to open Brain. The 3D valley surrounds a level training area. Trees and solid props block walking, while training trials use a flat floor. Push applies 105 N to the torso for 0.12 seconds. Switch motors off to see gravity take over. Restart resets the body and enables the motors. Neuron edits stay until you reset them.</p>
   <p><strong>Teach</strong> fits the model to both example poses. Sliders give the controller a target to hold. Joint limits and balance affect the result. Pose match scores the learned targets. Train skill saves learned weights in this browser. Play runs the learned motion.</p>
   <p><strong>Reward</strong> tests variations of the movement weights in separate physics trials. Create a goal to reward or penalize measured outcomes. For example, reward a high right hand at pose B and penalize falling at any time. All the points for a custom goal come from your rules.</p>
   <p><strong>Reward pose</strong> and <strong>Penalize pose</strong> capture the simulated joint angles when you click. Save the new goal, then train. The score uses the root mean square error across all 18 joints. Add a captured pose error rule to any goal to combine postures with other measurements.</p>

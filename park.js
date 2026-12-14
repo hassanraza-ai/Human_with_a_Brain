@@ -1,5 +1,17 @@
 // Perspective navigation in the same metre coordinates as the MuJoCo body.
-function createPark({ world, camera, canvas, views, sun, floor, dirty, locate, click }) {
+function createPark({
+  world,
+  camera,
+  canvas,
+  views,
+  sun,
+  floor,
+  bones,
+  obstacles,
+  dirty,
+  locate,
+  click,
+}) {
   const T = THREE,
     orbit = views[0],
     clamp = Motor.clamp;
@@ -18,7 +30,21 @@ function createPark({ world, camera, canvas, views, sun, floor, dirty, locate, c
     visible = true;
   const limit = (x) => clamp(x, -builder.size / 2, builder.size / 2);
   function bound(p) {
-    p.set(limit(p.x), clamp(p.y, floor + 0.09, Math.max(24, builder.size)), limit(p.z));
+    p.set(limit(p.x), clamp(p.y, floor + 0.16, Math.max(24, builder.size)), limit(p.z));
+  }
+  const clearance = createClearance({ floor, bones, builder, obstacles, bound });
+  function confine(x, z) {
+    let [px, pz] = builder.confine(x, z);
+    for (const tree of obstacles) {
+      const dx = px - tree.x,
+        dz = pz - tree.z;
+      const radius = tree.radius + 0.27;
+      if (dx * dx + dz * dz >= radius * radius) continue;
+      const length = Math.hypot(dx, dz);
+      px = tree.x + radius * (length ? dx / length : 1);
+      pz = tree.z + radius * (length ? dz / length : 0);
+    }
+    return builder.confine(px, pz);
   }
   function release() {
     keys.clear();
@@ -29,7 +55,7 @@ function createPark({ world, camera, canvas, views, sun, floor, dirty, locate, c
     release();
     tracking = true;
     free = false;
-    orbit.splice(0, 3, -0.31, 0.13, 1);
+    orbit.splice(0, 3, -0.31, 0.035, 1);
     WorldMode.layout();
     dirty();
   }
@@ -54,11 +80,11 @@ function createPark({ world, camera, canvas, views, sun, floor, dirty, locate, c
     dirty();
   }
   function frame(root) {
+    clearance.update(root);
     const [yaw, pitch, zoom] = orbit;
     axis.set(Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), Math.cos(yaw) * Math.cos(pitch));
     if (free) {
-      bound(cameraPoint);
-      camera.position.copy(cameraPoint);
+      clearance.fly(camera.position, cameraPoint);
       const { x, y, z } = cameraPoint;
       const edge = Math.max(Math.abs(x), Math.abs(z)) >= builder.size / 2 - 0.001;
       $('#coordinates').textContent =
@@ -81,15 +107,22 @@ function createPark({ world, camera, canvas, views, sun, floor, dirty, locate, c
           root[2],
         );
       const distance = Math.max(4.12, 2.76 / camera.aspect) / zoom;
+      const minPitch = Math.max(
+        tracking ? -0.55 : -1.45,
+        Math.asin(clamp((floor + 0.16 - target.y) / distance)),
+      );
+      const tilt = Math.max(minPitch, pitch);
+      orbit[1] = tilt;
+      axis.set(Math.sin(yaw) * Math.cos(tilt), Math.sin(tilt), Math.cos(yaw) * Math.cos(tilt));
       camera.position.copy(target).addScaledVector(axis, distance);
-      bound(camera.position);
+      clearance.orbit(target, camera.position, tracking);
       camera.lookAt(target);
     }
     camera.updateMatrixWorld();
     const anchor = free ? cameraPoint : target;
     sun.target.position.set(anchor.x, 0, anchor.z);
     sun.position.set(anchor.x - 8.4, 10.8, anchor.z + 8.2);
-    const extent = builder.active ? 15 : free || zoom < 0.7 ? 9 : 4;
+    const extent = builder.active ? 15 : 10;
     if (sun.shadow.camera.right !== extent || sun.shadow.camera.far !== 42) {
       Object.assign(sun.shadow.camera, {
         left: -extent,
@@ -266,7 +299,7 @@ function createPark({ world, camera, canvas, views, sun, floor, dirty, locate, c
       return free;
     },
     build: builder.build,
-    confine: builder.confine,
+    confine,
     show(on) {
       visible = field.visible = on;
       pointers.clear();

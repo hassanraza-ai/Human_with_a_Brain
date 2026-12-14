@@ -76,6 +76,14 @@ function fitAvatar(model) {
     if (p.isMesh) {
       if (p.isSkinnedMesh) skin = true;
       if (p.material.name === 'Cortex') p.visible = false;
+      // Keep authored transparent accessories. Skinned opaque garments
+      // often have open cuffs or hems that need an interior face.
+      for (const material of [p.material].flat()) {
+        if (!material.transparent) {
+          material.side = T.DoubleSide;
+          material.depthWrite = true;
+        }
+      }
       p.frustumCulled = false;
       p.castShadow = p.receiveShadow = true;
     }

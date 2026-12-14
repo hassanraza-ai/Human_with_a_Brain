@@ -319,6 +319,9 @@ function createBuilder({ field, camera, canvas, floor, dirty, overview }) {
     init,
     build,
     confine,
+    get objects() {
+      return cache;
+    },
     place,
     get size() {
       return data.size;
