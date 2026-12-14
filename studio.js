@@ -162,6 +162,7 @@ function joints() {
   });
 }
 function resetMetrics() {
+  GoalEditor.clear();
   steps = 0;
   $('#progress').value = 0;
   $('#score').textContent = '—';
@@ -208,7 +209,7 @@ function chooseMode(next) {
   }[mode];
   resetMetrics();
   message('Ready to train.');
-  if (next !== 'teach') playback(!reduced.matches);
+  if (next === 'explore') playback(!reduced.matches);
 }
 function select(target) {
   if (target === 'world') return setView(0);
@@ -222,7 +223,7 @@ function setView(id, automatic = false) {
   if (group && run) return;
   if (!group && evolution.active) evolution.leave();
   if (group) {
-    evolution.configure(Characters.suffix);
+    evolution.configure(Characters.suffix, GoalEditor.groupTask());
     evolution.enter(automatic);
   }
   if (group || location.hash === '#evolve') {
@@ -262,15 +263,18 @@ function busy(lock) {
 function start() {
   if (run) return finish(true);
   const before = bank.get(skill);
-  const advance = Motor.train(
-    mode,
-    before,
-    goal().slice(),
-    $('#task').value,
-    [...bank.values()],
-    body.episode,
-  );
-  run = { advance, previous: local.get(skill), last: -Infinity, round: 1, archive: [...bank.values()] };
+  const custom = mode === 'reward' && GoalEditor.current();
+  const advance = custom
+    ? RewardModel.train(before, custom, body.evaluateGoal)
+    : Motor.train(mode, before, goal().slice(), $('#task').value, [...bank.values()], body.episode);
+  run = {
+    custom,
+    advance,
+    previous: local.get(skill),
+    last: -Infinity,
+    round: 1,
+    archive: [...bank.values()],
+  };
   resetMetrics();
   busy(true);
   $('#train span').textContent = 'Stop & keep';
@@ -286,6 +290,7 @@ function finish(stopped) {
     source();
     joints();
   }
+  const trials = run.trials;
   if (!steps && run.round > 1) steps = 60;
   run = null;
   busy(false);
@@ -294,7 +299,12 @@ function finish(stopped) {
     reward: 'Run reinforcement',
     explore: 'Discover motion',
   }[mode];
-  if (saving)
+  if (trials) {
+    resetBody();
+    phase = 0;
+    direction = 1;
+    if (saving) message(trials + ' trials · Best move saved locally.');
+  } else if (saving)
     message(
       steps ? (stopped ? 'Stopped · ' : '') + steps + ' steps · Saved locally.' : 'Training cancelled.',
     );
@@ -315,8 +325,17 @@ function learn(time) {
   const score = label(result.initial) + ' → ' + label(result.score);
   $('#score').textContent = score;
   $('#progress').value = steps;
+  if (result.report) {
+    run.trials = result.trials;
+    GoalEditor.report(result.report);
+  }
   const continuous = mode === 'explore' && $('#continuous').checked;
-  message((continuous ? 'Round ' + run.round + ' · ' : '') + 'Step ' + steps + ' of 60');
+  message(
+    (result.report ? result.trials + ' trials · ' : continuous ? 'Round ' + run.round + ' · ' : '') +
+      'Step ' +
+      steps +
+      ' of 60',
+  );
   if (steps === 60 && continuous) {
     run.archive.push(result.weights);
     if (run.archive.length > bank.size + 12) run.archive.splice(bank.size, 1);
@@ -546,16 +565,7 @@ function wire() {
     $('#undo').disabled = true;
     save();
   };
-  $('#task').onchange = () => {
-    $('#objective').textContent = {
-      lift: 'Earn more for reaching high with both arms together.',
-      squat: 'Bend both knees and hips equally, then straighten.',
-      step: 'Lift opposite knees in successive poses.',
-      bow: 'Lean forward from a neutral starting pose.',
-    }[$('#task').value];
-    resetMetrics();
-  };
-  $('#task').onchange();
+  GoalEditor.init();
   $('#add').onclick = () => {
     $('#name').value = '';
     showDialog('newSkill', 'Create a skill');

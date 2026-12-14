@@ -125,6 +125,13 @@ function createBody(mj, model, network) {
     applyEdits,
     advance,
     reset,
+    angle(index) {
+      return values[index] * radians[index];
+    },
+    foot(side) {
+      const start = feet[side] * 3;
+      return data.xpos.subarray(start, start + 3);
+    },
     // Hand origins are at the base of the fingers, in world metres.
     hand(side) {
       const start = hands[side];
@@ -170,6 +177,7 @@ async function loadPhysics() {
     body.configure(next);
     trial.configure(next);
   };
+  body.evaluateGoal = (weights, goal) => RewardModel.rollout(trial, weights, goal);
   body.episode = (weights) => {
     trial.reset();
     const policy = new Map([['candidate', weights]]);

@@ -2,7 +2,8 @@
 // at its existing pose while the population is on screen.
 function watchEvolution(scene, source, copyWinner) {
   let storage = 'synapse-evolution-v1',
-    signature;
+    signature,
+    goal;
   const crowd = scene.crowd;
   let active = false,
     paused = false,
@@ -39,8 +40,8 @@ function watchEvolution(scene, source, copyWinner) {
     $('#watchState').textContent = paused ? 'Paused' : 'Learning';
   }
   function reset(checkpoint) {
-    if (!pop) pop = new Evolution(source, checkpoint);
-    else pop.restart(checkpoint);
+    if (!pop) pop = new Evolution(source, checkpoint, goal);
+    else pop.restart(checkpoint, goal);
     previousKey = '';
     selected = -2;
     crowd.focus(-1);
@@ -61,7 +62,11 @@ function watchEvolution(scene, source, copyWinner) {
         try {
           checkpoint = JSON.parse(localStorage.getItem(storage));
           // A different motor circuit must earn its own scores. Keep the starting policies.
-          if (Evolution.valid(checkpoint) && (checkpoint.circuit || '16:{}') !== signature) {
+          if (
+            (goal ? checkpoint?.goal === goal.id : Evolution.valid(checkpoint)) &&
+            checkpoint?.records &&
+            (checkpoint.circuit || '16:{}') !== signature
+          ) {
             checkpoint = {
               ...checkpoint,
               generation: 1,
@@ -95,20 +100,25 @@ function watchEvolution(scene, source, copyWinner) {
     const last = pop.history.at(-1);
     $('#generation').textContent = 'Generation ' + pop.generation;
     $('#challenge').textContent = pop.course[0];
-    $('#objectiveText').textContent = pop.exploring
-      ? 'The group chose two new targets from its own movements. Green means the hand is in range.'
-      : '12 agents learn to reach two gold targets and stay upright. Green means the hand is in range.';
-    $('#wins').textContent = pop.wins + ' solved';
+    $('#rosterLabel').textContent = goal ? 'Live points' : 'Distance to target';
+    $('#firstAttempt').textContent = goal && pop.generation > 60 ? 'Last 60 trials' : 'First attempt';
+    $('#objectiveText').textContent = goal
+      ? '12 agents compete on your rules. Scores include penalties.'
+      : pop.exploring
+        ? 'The group chose two new targets from its own movements. Green means the hand is in range.'
+        : '12 agents learn to reach two gold targets and stay upright. Green means the hand is in range.';
+    $('#wins').textContent = goal ? goal.rules.length + ' rules' : pop.wins + ' solved';
     $('#trials').textContent = (
       (pop.generation - 1 + Number(!!pop.rest)) *
       Evolution.size
     ).toLocaleString();
     $('#bestScore').textContent = last ? last.best.toFixed(1) : '—';
     $('#meanScore').textContent = last ? last.mean.toFixed(1) : '—';
+    const { min, max } = goal ? RewardModel.bounds(goal) : { min: 0, max: 100 };
     for (const field of ['best', 'mean']) {
       const points = pop.history.map((row, i) => [
         2 + (280 * i) / Math.max(1, pop.history.length - 1),
-        74 - row[field] * 0.7,
+        74 - ((row[field] - min) / (max - min)) * 70,
       ]);
       if (points.length === 1) points.push([4, points[0][1]]);
       $('#' + field + 'Line').setAttribute('points', points.map((p) => p.join(',')).join(' '));
@@ -116,12 +126,16 @@ function watchEvolution(scene, source, copyWinner) {
     const record = pop.championRecord;
     $('#keep').disabled = !record;
     if (!last) {
-      $('#roundResult').textContent = record
-        ? 'Returning to a learned challenge'
-        : 'Exploring new targets';
-      $('#evoStatus').textContent = record
-        ? 'Agent 01 is using the previous record.'
-        : 'The first scores appear after both reaches.';
+      $('#roundResult').textContent = goal
+        ? 'Testing your goal'
+        : record
+          ? 'Returning to a learned challenge'
+          : 'Exploring new targets';
+      $('#evoStatus').textContent = goal
+        ? 'Each agent completes one full motion.'
+        : record
+          ? 'Agent 01 is using the previous record.'
+          : 'The first scores appear after both reaches.';
     } else {
       const gain = last.best - pop.history[0].best;
       $('#roundResult').textContent = pop.rest
@@ -129,10 +143,12 @@ function watchEvolution(scene, source, copyWinner) {
         : 'Agent 01 repeats the winning moves';
       $('#evoStatus').textContent =
         'Attempt ' +
-        pop.history.length +
+        (goal ? pop.generation - Number(!pop.rest) : pop.history.length) +
         ' · ' +
         (gain > 0.05
-          ? 'Up ' + gain.toFixed(1) + ' points since the first trial.'
+          ? 'Up ' +
+            gain.toFixed(1) +
+            (goal ? ' points in this chart.' : ' points since the first trial.')
           : 'The top three pass on their weights.');
     }
   }
@@ -146,9 +162,13 @@ function watchEvolution(scene, source, copyWinner) {
       ? pop.solved
         ? 'Both reached'
         : 'Selecting'
-      : pop.hand
-        ? 'Left hand'
-        : 'Right hand';
+      : goal
+        ? pop.hand
+          ? 'To pose A'
+          : 'To pose B'
+        : pop.hand
+          ? 'Left hand'
+          : 'Right hand';
     if ($('#hand').textContent !== label) $('#hand').textContent = label;
     const changed = selected !== crowd.selected;
     if (changed) {
@@ -164,11 +184,13 @@ function watchEvolution(scene, source, copyWinner) {
       lastPaint = now;
       cards.forEach(({ distance, button }, i) => {
         const lane = pop.lanes[i];
-        const val = lane.fallen
-          ? 'Fell'
-          : lane.distance === null
-            ? '—'
-            : Math.round(lane.distance * 100) + ' cm';
+        const val = goal
+          ? lane.meter.report().score.toFixed(1)
+          : lane.fallen
+            ? 'Fell'
+            : lane.distance === null
+              ? '—'
+              : Math.round(lane.distance * 100) + ' cm';
         if (distance.textContent !== val) distance.textContent = val;
         button.classList.toggle('hit', lane.hit);
       });
@@ -183,13 +205,26 @@ function watchEvolution(scene, source, copyWinner) {
     $('#modal').close();
   };
   $('#keep').onclick = () => {
-    if (pop?.championRecord) copyWinner(pop.course[0], pop.championRecord.weights.slice());
+    if (pop?.championRecord) {
+      const name =
+        Motor.validName(pop.course[0]) && pop.course[0].length <= 23 ? pop.course[0] : 'Evolved move';
+      copyWinner(name, pop.championRecord.weights.slice());
+    }
   };
   return {
-    configure(suffix) {
-      const next = source.network.hidden.length + ':' + JSON.stringify(source.network.edits || {});
-      const key = 'synapse-evolution-v1' + suffix;
-      if (next === signature && storage === key) return;
+    configure(suffix, custom = null) {
+      goal = custom;
+      const next =
+        source.network.hidden.length +
+        ':' +
+        JSON.stringify(source.network.edits || {}) +
+        (goal ? JSON.stringify(goal.rules) : '');
+      const key = 'synapse-evolution-v1' + suffix + (goal ? ':goal:' + goal.id : '');
+      if (next === signature && storage === key) {
+        if (pop) pop.goal = goal;
+        previousKey = '';
+        return;
+      }
       storage = key;
       signature = next;
       ready = false;
